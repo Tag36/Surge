@@ -169,8 +169,28 @@ function pmParse(text) {
 }
 function pmCapture(request) {
   const url = String(request.url || '');
-  if (url.indexOf('?') >= 0) return pmParse(url.split('?')[1].split('#')[0]);
-  return pmParse(request.body || '');
+  const merged = {};
+  if (url.indexOf('?') >= 0) {
+    Object.assign(merged, pmParse(url.split('?')[1].split('#')[0]));
+  }
+  const body = String(request.body || '').trim();
+  if (body) {
+    if (body.charAt(0) === '{') {
+      try {
+        const obj = JSON.parse(body);
+        if (obj && typeof obj === 'object') {
+          Object.keys(obj).forEach(k => {
+            if (obj[k] !== undefined && obj[k] !== null && typeof obj[k] !== 'object') {
+              merged[k] = String(obj[k]);
+            }
+          });
+        }
+      } catch (_) {}
+    } else {
+      Object.assign(merged, pmParse(body));
+    }
+  }
+  return merged;
 }
 function pmSignDate() {
   const d = new Date();
@@ -328,7 +348,12 @@ if (pmIsResponse) {
 } else if (pmIsRequest) {
   try {
     const raw = pmCapture($request);
-    if (!raw.callpin || !raw.uniquedeviceid || !raw.email) throw new Error('缺少账号、设备或邮箱参数');
+    if (!raw.callpin || !raw.uniquedeviceid) {
+      const keys = Object.keys(raw).join(', ') || '无';
+      const method = ($request && $request.method) || 'GET';
+      console.log(`[PingMe] CK 缺少必要参数，method=${method}，已捕获字段：${keys}`);
+      throw new Error(`缺少账号或设备参数（${method}，已捕获字段：${keys}）`);
+    }
     const headers = {};
     let ua = '';
     Object.keys($request.headers || {}).forEach(k => {
@@ -338,7 +363,8 @@ if (pmIsResponse) {
     const store = pmLoad();
     const id = pmAccountId(raw);
     const old = store[id];
-    const account = { raw, headers, ua, label: pmDecode(raw.email), updatedAt: Date.now() };
+    const label = pmDecode(raw.email) || pmDecode(raw.phone || raw.account || raw.callpin || '') || id;
+    const account = { raw, headers, ua, label, updatedAt: Date.now() };
     if (old && old.policy) account.policy = old.policy;
     store[id] = account;
     pmSave(store);

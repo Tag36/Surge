@@ -3,9 +3,9 @@
 #!category=签到
 
 [Script]
-PingMe-Sign-Task = type=cron,cronexp="25 8 * * *",wake-system=true,timeout=300,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js
-PingMe-Header = type=http-request,pattern="^https://api\.pingmeapp\.net/app/(queryBalanceAndBonus|getProfile|getInviteCode|queryInviteInfo)",requires-body=false,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js
-PingMe-Invite = type=http-response,pattern="^https://api\.pingmeapp\.net/app/getInviteCode",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js
+PingMe-Sign-Task = type=cron,cronexp="25 8 * * *",wake-system=true,timeout=300,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js?v=1.0.2
+PingMe-Header = type=http-request,pattern="^https://api\.pingmeapp\.net/app/(queryBalanceAndBonus|getProfile|getInviteCode|queryInviteInfo)",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js?v=1.0.2
+PingMe-Invite = type=http-response,pattern="^https://api\.pingmeapp\.net/app/getInviteCode",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js?v=1.0.2
 
 [MITM]
 hostname = %APPEND% api.pingmeapp.net
