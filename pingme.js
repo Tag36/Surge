@@ -208,15 +208,28 @@ function pmSigned(account, extra) {
   p.sign = MD5(plain + PM_SECRET);
   return p;
 }
+function pmRandomIp() {
+  const firstPool = [23, 38, 45, 52, 64, 72, 98, 104, 107, 138, 142, 154, 162, 173, 184, 198, 204, 209];
+  const a = firstPool[Math.floor(Math.random() * firstPool.length)];
+  const b = Math.floor(Math.random() * 250) + 1;
+  const c = Math.floor(Math.random() * 250) + 1;
+  const d = Math.floor(Math.random() * 250) + 1;
+  return `${a}.${b}.${c}.${d}`;
+}
 function pmHeaders(account) {
   const h = {};
   Object.keys(account.headers || {}).forEach(k => {
     const lower = k.toLowerCase();
-    if (['content-length', 'host', ':authority', ':method', ':path', ':scheme', 'cookie'].indexOf(lower) < 0) h[k] = account.headers[k];
+    if (['content-length', 'host', ':authority', ':method', ':path', ':scheme', 'cookie', 'x-forwarded-for', 'x-real-ip', 'client-ip', 'true-client-ip'].indexOf(lower) < 0) h[k] = account.headers[k];
   });
   h.Host = 'api.pingmeapp.net';
   h.Accept = 'application/json';
   if (!h['User-Agent'] && !h['user-agent']) h['User-Agent'] = account.ua || 'PingMe/1.9.4 Alamofire/5.11.2';
+  const ip = (account && account._fakeIp) || pmRandomIp();
+  h['X-Forwarded-For'] = ip;
+  h['X-Real-IP'] = ip;
+  h['Client-IP'] = ip;
+  h['True-Client-IP'] = ip;
   return h;
 }
 function pmError(err) {
@@ -326,33 +339,44 @@ function pmAmount(result, fallback) {
   return fallback;
 }
 
-async function pmBalance(id, account, store) {
+async function pmBalance(id, account) {
   try {
     return await pmRequest(account, 'queryBalanceAndBonus');
   } catch (e) {
     if (e.code !== 100008 || pmUserPolicy() || account.policy === 'direct') throw e;
     account.policy = 'direct';
-    store[id].policy = 'direct';
-    pmSave(store);
+    const latest = pmLoad();
+    if (latest[id]) {
+      latest[id].policy = 'direct';
+      pmSave(latest);
+    }
     return pmRequest(account, 'queryBalanceAndBonus');
   }
 }
-async function pmExecute(id, account, store) {
+async function pmExecute(id, account) {
   const label = account.label || id;
+  account._fakeIp = pmRandomIp();
   const messages = [];
-  const before = await pmBalance(id, account, store);
-  messages.push(`出口：${pmPolicyLabel(account)}`);
+  const before = await pmBalance(id, account);
+  const policyLabel = pmPolicyLabel(account);
+  messages.push(`出口：${policyLabel}`);
   messages.push(`余额：${before.balance} Coins`);
   let checkInOK = false;
+  let checkTag = '已签';
   if (before.isallowcheckin) {
     try {
       const result = await pmRequest(account, 'checkIn');
       checkInOK = true;
+      checkTag = '签✓';
       messages.push(`签到：成功，+${pmAmount(result, before.checkinbonus)} Coins`);
-    } catch (e) { messages.push(`签到：${pmError(e)}`); }
+    } catch (e) {
+      checkTag = '签×';
+      messages.push(`签到：${pmError(e)}`);
+    }
   } else messages.push(`签到：${before.notallowcheckinreason || '今日已完成'}`);
   let videoOK = 0;
   let videoCoins = 0;
+  let videoNote = '';
   for (let i = 1; i <= PM_VIDEO_COUNT; i++) {
     await pmSleep(i === 1 ? (2000 + Math.floor(Math.random() * 2000)) : pmVideoDelay());
     try {
@@ -364,8 +388,13 @@ async function pmExecute(id, account, store) {
     } catch (e) {
       const errMsg = pmError(e);
       if (/验证码|驗證碼/i.test(errMsg)) {
+        videoNote = '·验证码';
         messages.push(`视频 ${i}/${PM_VIDEO_COUNT}：触发验证码风控，本轮停手等待下轮重试`);
+      } else if (/次数过多|稍后再试|頻繁|频繁|too many|limit|上限/i.test(errMsg)) {
+        videoNote = '·频控/上限';
+        messages.push(`视频 ${i}/${PM_VIDEO_COUNT}：${errMsg}`);
       } else {
+        videoNote = '·跳过';
         messages.push(`视频 ${i}/${PM_VIDEO_COUNT}：${errMsg}`);
       }
       break;
@@ -379,41 +408,55 @@ async function pmExecute(id, account, store) {
   }
   const after = await pmRequest(account, 'queryBalanceAndBonus');
   const delta = Number(after.balance) - Number(before.balance);
-  messages.push(`最新余额：${after.balance} Coins（${delta >= 0 ? '+' : ''}${delta.toFixed(4)}）`);
+  const deltaStr = Number.isFinite(delta) ? `${delta >= 0 ? '+' : ''}${delta.toFixed(4)}` : '+0.0000';
+  messages.push(`最新余额：${after.balance} Coins（${deltaStr}）`);
   const text = `${label}\n${messages.join('\n')}`;
+  const compact = `${label} [${checkTag}|视频${videoOK}/${PM_VIDEO_COUNT}${videoNote}] ${before.balance}→${after.balance} (${deltaStr})`;
   const gained = checkInOK || videoOK > 0 || (Number.isFinite(delta) && delta > 0);
-  return { text, gained };
+  return { text, compact, gained, error: false, policyLabel };
 }
 async function pmTask() {
   const store = pmLoad();
   const ids = Object.keys(store);
   if (!ids.length) { pmNotify('需要重新获取 CK', '打开「我的」页，等待余额加载完成'); return; }
-  const output = [];
-  let anyGain = false;
-  let anyError = false;
-  for (let i = 0; i < ids.length; i++) {
-    const account = store[ids[i]];
+  const tasks = ids.map((id, idx) => (async () => {
+    const account = store[id];
+    if (idx > 0) await pmSleep(idx * 2500 + Math.floor(Math.random() * 1500));
     try {
-      const res = await pmExecute(ids[i], account, store);
-      output.push(res.text);
-      if (res.gained) anyGain = true;
+      return await pmExecute(id, account);
     } catch (e) {
-      anyError = true;
+      const label = account.label || id;
+      const policyLabel = pmPolicyLabel(account);
+      const shortErr = e && e.code ? `retcode ${e.code}: ${pmError(e)}` : pmError(e);
       const reason = e && e.code
         ? `请求失败（retcode ${e.code}）：${pmError(e)}`
         : `网络请求失败：${pmError(e)}（检查 Surge/QX 运行状态与节点/策略，非 CK 失效）`;
-      output.push(`${account.label || ids[i]}\n出口：${pmPolicyLabel(account)}\n${reason}`);
+      return {
+        text: `${label}\n出口：${policyLabel}\n${reason}`,
+        compact: `${label} [异常] ${shortErr.slice(0, 40)}`,
+        gained: false,
+        error: true,
+        policyLabel
+      };
     }
-    if (i + 1 < ids.length) await pmSleep(3000);
-  }
-  const body = output.join('\n——————\n');
-  console.log(`[PingMe] 执行结果：\n${body}`);
+  })());
+  const results = await Promise.all(tasks);
+  const anyGain = results.some(r => r.gained);
+  const anyError = results.some(r => r.error);
+  const fullLog = results.map(r => r.text).join('\n——————\n');
+  console.log(`[PingMe] 执行结果：\n${fullLog}`);
   const isManual = typeof $trigger !== 'undefined' && !!$trigger;
   if (!anyGain && !anyError && pmQuietMode() && !isManual) {
     console.log('[PingMe] 本轮无新增收益且处于静默模式，跳过系统通知');
     return;
   }
-  pmNotify(`执行完成（${ids.length} 个账号）`, body);
+  let notifyBody = fullLog;
+  if (results.length > 1) {
+    const policies = Array.from(new Set(results.map(r => r.policyLabel).filter(Boolean)));
+    const header = policies.length === 1 ? `出口：${policies[0]}\n` : '';
+    notifyBody = header + results.map((r, i) => `${i + 1}. ${r.compact}`).join('\n');
+  }
+  pmNotify(`执行完成（${ids.length} 个账号）`, notifyBody);
 }
 if (pmIsResponse) {
   try {
