@@ -1,13 +1,13 @@
 #!name=PingMe 签到+视频奖励
-#!desc=PingMe 每日签到与 5 次视频奖励（已适配 Surge，原作者 TG@ZenMoFiShi）
+#!desc=PingMe 每日签到与每3小时自动补跑视频奖励（已适配 Surge，原作者 TG@ZenMoFiShi）
 #!category=签到
-#!arguments=policy:默认路由
-#!arguments-desc=policy: 指定 PingMe 任务出口的 Surge 策略组或节点名（例如 Proxy、🇺🇸 美国节点、DIRECT），填「默认路由」或留空则跟随 Surge 分流规则
+#!arguments=policy:默认路由,quiet:true
+#!arguments-desc=policy: 指定 PingMe 任务出口的 Surge 策略组或节点名（例如 Proxy、🇺🇸 美国节点、DIRECT），填「默认路由」或留空则跟随 Surge 分流规则\nquiet: 设为 true 时仅在有新收益或出错时弹通知（防每3小时刷屏），设为 false 则每次运行都弹通知
 
 [Script]
-PingMe-Sign-Task = type=cron,cronexp="25 8 * * *",wake-system=true,timeout=300,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js?v=1.0.3,argument="policy={{{policy}}}"
-PingMe-Header = type=http-request,pattern="^https://api\.pingmeapp\.net/app/(queryBalanceAndBonus|getProfile|getInviteCode|queryInviteInfo)",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js?v=1.0.3
-PingMe-Invite = type=http-response,pattern="^https://api\.pingmeapp\.net/app/getInviteCode",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js?v=1.0.3
+PingMe-Sign-Task = type=cron,cronexp="25 */3 * * *",wake-system=true,timeout=300,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js?v=1.0.4,argument="policy={{{policy}}}&quiet={{{quiet}}}"
+PingMe-Header = type=http-request,pattern="^https://api\.pingmeapp\.net/app/(queryBalanceAndBonus|getProfile|getInviteCode|queryInviteInfo)",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js?v=1.0.4
+PingMe-Invite = type=http-response,pattern="^https://api\.pingmeapp\.net/app/getInviteCode",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/pingme.js?v=1.0.4
 
 [MITM]
 hostname = %APPEND% api.pingmeapp.net

@@ -266,23 +266,51 @@ function pmPolicyLabel(account) {
   if (policy.toLowerCase() === 'direct') return '直连';
   return `策略 ${policy}`;
 }
-function pmRequest(account, path, extra) {
-  const p = pmSigned(account, extra);
-  const query = Object.keys(p).map(k => `${encodeURIComponent(k)}=${encodeURIComponent(p[k])}`).join('&');
+function pmQuietMode() {
+  try {
+    if (typeof $argument === 'undefined' || $argument == null) return false;
+    let val = '';
+    if (typeof $argument === 'object') {
+      val = $argument.quiet;
+    } else {
+      const raw = String($argument).trim();
+      if (raw.indexOf('=') >= 0) val = pmDecode(pmParse(raw).quiet || '');
+    }
+    const s = String(val == null ? '' : val).trim().toLowerCase();
+    return s === 'true' || s === '1' || s === 'yes';
+  } catch (_) { return false; }
+}
+function pmVideoDelay() {
+  return 35000 + Math.floor(Math.random() * 8000);
+}
+async function pmRequest(account, path, extra, retries) {
+  const maxRetries = retries == null ? 3 : retries;
   const opts = { hints: false, redirection: true };
   const policy = pmEffectivePolicy(account);
   if (policy) opts.policy = policy;
-  return $task.fetch({ url: PM_HOST + path + '?' + query, method: 'GET', headers: pmHeaders(account), opts }).then(resp => {
-    let obj;
-    try { obj = JSON.parse(resp.body || '{}'); } catch (_) { throw new Error(`HTTP ${resp.statusCode}，响应不是 JSON`); }
-    if (resp.statusCode !== 200) throw new Error(`HTTP ${resp.statusCode}`);
-    if (obj.retcode !== undefined && obj.retcode !== 0) {
-      const error = new Error(obj.retmsg || '业务请求失败');
-      error.code = obj.retcode;
-      throw error;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    const p = pmSigned(account, extra);
+    const query = Object.keys(p).map(k => `${encodeURIComponent(k)}=${encodeURIComponent(p[k])}`).join('&');
+    try {
+      const resp = await $task.fetch({ url: PM_HOST + path + '?' + query, method: 'GET', headers: pmHeaders(account), opts });
+      let obj;
+      try { obj = JSON.parse(resp.body || '{}'); } catch (_) { throw new Error(`HTTP ${resp.statusCode}，响应不是 JSON`); }
+      if (resp.statusCode !== 200) throw new Error(`HTTP ${resp.statusCode}`);
+      if (obj.retcode !== undefined && obj.retcode !== 0) {
+        const error = new Error(obj.retmsg || '业务请求失败');
+        error.code = obj.retcode;
+        throw error;
+      }
+      return obj.result !== undefined ? obj.result : obj;
+    } catch (err) {
+      lastErr = err;
+      if ((err && err.code !== undefined) || attempt >= maxRetries) throw err;
+      console.log(`[PingMe] ${path} 网络异常，3 秒后重试 (${attempt}/${maxRetries})：${pmError(err)}`);
+      await pmSleep(3000);
     }
-    return obj.result !== undefined ? obj.result : obj;
-  });
+  }
+  throw lastErr;
 }
 function pmLoad() {
   try { return JSON.parse($prefs.valueForKey(PM_STORE) || '{}'); } catch (_) { return {}; }
@@ -315,30 +343,35 @@ async function pmExecute(id, account, store) {
   const before = await pmBalance(id, account, store);
   messages.push(`出口：${pmPolicyLabel(account)}`);
   messages.push(`余额：${before.balance} Coins`);
+  let checkInOK = false;
   if (before.isallowcheckin) {
     try {
       const result = await pmRequest(account, 'checkIn');
+      checkInOK = true;
       messages.push(`签到：成功，+${pmAmount(result, before.checkinbonus)} Coins`);
     } catch (e) { messages.push(`签到：${pmError(e)}`); }
   } else messages.push(`签到：${before.notallowcheckinreason || '今日已完成'}`);
   let videoOK = 0;
   let videoCoins = 0;
-  if (before.isallowvideobonus === false) {
-    messages.push(`视频：${before.notallowvideobonusreason || '当前不可领取，跳过无效请求'}`);
-  } else for (let i = 1; i <= PM_VIDEO_COUNT; i++) {
+  for (let i = 1; i <= PM_VIDEO_COUNT; i++) {
+    await pmSleep(i === 1 ? (2000 + Math.floor(Math.random() * 2000)) : pmVideoDelay());
     try {
       const result = await pmRequest(account, 'videoBonus');
       const amount = Number(pmAmount(result, before.videobonus)) || 0;
       videoOK++;
       videoCoins += amount;
-      messages.push(`视频 ${i}/5：+${amount} Coins`);
+      messages.push(`视频 ${i}/${PM_VIDEO_COUNT}：+${amount} Coins`);
     } catch (e) {
-      messages.push(`视频 ${i}/5：${pmError(e)}`);
+      const errMsg = pmError(e);
+      if (/验证码|驗證碼/i.test(errMsg)) {
+        messages.push(`视频 ${i}/${PM_VIDEO_COUNT}：触发验证码风控，本轮停手等待下轮重试`);
+      } else {
+        messages.push(`视频 ${i}/${PM_VIDEO_COUNT}：${errMsg}`);
+      }
       break;
     }
-    if (i < PM_VIDEO_COUNT) await pmSleep(PM_VIDEO_GAP);
   }
-  messages.push(`视频合计：成功 ${videoOK}/5，+${videoCoins.toFixed(4)} Coins`);
+  messages.push(`视频合计：成功 ${videoOK}/${PM_VIDEO_COUNT}，+${videoCoins.toFixed(4)} Coins`);
   const code = $prefs.valueForKey(PM_INVITER) || '';
   if (before.canSetInviter && code) {
     try { await pmRequest(account, 'setInviter', { inviteCode: code }); messages.push('邀请码：回填成功'); }
@@ -347,17 +380,25 @@ async function pmExecute(id, account, store) {
   const after = await pmRequest(account, 'queryBalanceAndBonus');
   const delta = Number(after.balance) - Number(before.balance);
   messages.push(`最新余额：${after.balance} Coins（${delta >= 0 ? '+' : ''}${delta.toFixed(4)}）`);
-  return `${label}\n${messages.join('\n')}`;
+  const text = `${label}\n${messages.join('\n')}`;
+  const gained = checkInOK || videoOK > 0 || (Number.isFinite(delta) && delta > 0);
+  return { text, gained };
 }
 async function pmTask() {
   const store = pmLoad();
   const ids = Object.keys(store);
   if (!ids.length) { pmNotify('需要重新获取 CK', '打开「我的」页，等待余额加载完成'); return; }
   const output = [];
+  let anyGain = false;
+  let anyError = false;
   for (let i = 0; i < ids.length; i++) {
     const account = store[ids[i]];
-    try { output.push(await pmExecute(ids[i], account, store)); }
-    catch (e) {
+    try {
+      const res = await pmExecute(ids[i], account, store);
+      output.push(res.text);
+      if (res.gained) anyGain = true;
+    } catch (e) {
+      anyError = true;
       const reason = e && e.code
         ? `请求失败（retcode ${e.code}）：${pmError(e)}`
         : `网络请求失败：${pmError(e)}（检查 Surge/QX 运行状态与节点/策略，非 CK 失效）`;
@@ -365,7 +406,14 @@ async function pmTask() {
     }
     if (i + 1 < ids.length) await pmSleep(3000);
   }
-  pmNotify(`执行完成（${ids.length} 个账号）`, output.join('\n——————\n'));
+  const body = output.join('\n——————\n');
+  console.log(`[PingMe] 执行结果：\n${body}`);
+  const isManual = typeof $trigger !== 'undefined' && !!$trigger;
+  if (!anyGain && !anyError && pmQuietMode() && !isManual) {
+    console.log('[PingMe] 本轮无新增收益且处于静默模式，跳过系统通知');
+    return;
+  }
+  pmNotify(`执行完成（${ids.length} 个账号）`, body);
 }
 if (pmIsResponse) {
   try {
