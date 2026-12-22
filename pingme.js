@@ -353,8 +353,9 @@ async function pmBalance(id, account) {
     return pmRequest(account, 'queryBalanceAndBonus');
   }
 }
-async function pmExecute(id, account) {
+async function pmExecute(id, account, index) {
   const label = account.label || id;
+  const displayName = `账号 ${index + 1}`;
   account._fakeIp = pmRandomIp();
   const messages = [];
   const before = await pmBalance(id, account);
@@ -410,10 +411,11 @@ async function pmExecute(id, account) {
   const delta = Number(after.balance) - Number(before.balance);
   const deltaStr = Number.isFinite(delta) ? `${delta >= 0 ? '+' : ''}${delta.toFixed(4)}` : '+0.0000';
   messages.push(`最新余额：${after.balance} Coins（${deltaStr}）`);
-  const text = `${label}\n${messages.join('\n')}`;
-  const compact = `${label} [${checkTag}|视频${videoOK}/${PM_VIDEO_COUNT}${videoNote}] ${before.balance}→${after.balance} (${deltaStr})`;
+  const logText = `${displayName}（${label}）\n${messages.join('\n')}`;
+  const notifyText = `${displayName}\n${messages.join('\n')}`;
+  const compact = `${displayName} [${checkTag}|视频${videoOK}/${PM_VIDEO_COUNT}${videoNote}] ${before.balance}→${after.balance} (${deltaStr})`;
   const gained = checkInOK || videoOK > 0 || (Number.isFinite(delta) && delta > 0);
-  return { text, compact, gained, error: false, policyLabel };
+  return { logText, notifyText, compact, gained, error: false, policyLabel };
 }
 async function pmTask() {
   const store = pmLoad();
@@ -423,17 +425,19 @@ async function pmTask() {
     const account = store[id];
     if (idx > 0) await pmSleep(idx * 2500 + Math.floor(Math.random() * 1500));
     try {
-      return await pmExecute(id, account);
+      return await pmExecute(id, account, idx);
     } catch (e) {
       const label = account.label || id;
+      const displayName = `账号 ${idx + 1}`;
       const policyLabel = pmPolicyLabel(account);
       const shortErr = e && e.code ? `retcode ${e.code}: ${pmError(e)}` : pmError(e);
       const reason = e && e.code
         ? `请求失败（retcode ${e.code}）：${pmError(e)}`
         : `网络请求失败：${pmError(e)}（检查 Surge/QX 运行状态与节点/策略，非 CK 失效）`;
       return {
-        text: `${label}\n出口：${policyLabel}\n${reason}`,
-        compact: `${label} [异常] ${shortErr.slice(0, 40)}`,
+        logText: `${displayName}（${label}）\n出口：${policyLabel}\n${reason}`,
+        notifyText: `${displayName}\n出口：${policyLabel}\n${reason}`,
+        compact: `${displayName} [异常] ${shortErr.slice(0, 40)}`,
         gained: false,
         error: true,
         policyLabel
@@ -443,18 +447,18 @@ async function pmTask() {
   const results = await Promise.all(tasks);
   const anyGain = results.some(r => r.gained);
   const anyError = results.some(r => r.error);
-  const fullLog = results.map(r => r.text).join('\n——————\n');
+  const fullLog = results.map(r => r.logText).join('\n——————\n');
   console.log(`[PingMe] 执行结果：\n${fullLog}`);
   const isManual = typeof $trigger !== 'undefined' && !!$trigger;
   if (!anyGain && !anyError && pmQuietMode() && !isManual) {
     console.log('[PingMe] 本轮无新增收益且处于静默模式，跳过系统通知');
     return;
   }
-  let notifyBody = fullLog;
+  let notifyBody = results.map(r => r.notifyText).join('\n——————\n');
   if (results.length > 1) {
     const policies = Array.from(new Set(results.map(r => r.policyLabel).filter(Boolean)));
     const header = policies.length === 1 ? `出口：${policies[0]}\n` : '';
-    notifyBody = header + results.map((r, i) => `${i + 1}. ${r.compact}`).join('\n');
+    notifyBody = header + results.map(r => r.compact).join('\n');
   }
   pmNotify(`执行完成（${ids.length} 个账号）`, notifyBody);
 }
