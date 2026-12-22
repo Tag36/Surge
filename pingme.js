@@ -222,23 +222,55 @@ function pmHeaders(account) {
 function pmError(err) {
   return (err && (err.error || err.message)) || String(err || '未知错误');
 }
-function pmUserPolicy() {
+function pmArgPolicy() {
   try {
-    const env = (typeof $environment !== 'undefined' && $environment.variables) || {};
-    const value = env.policy || $prefs.valueForKey('pingme_qx_policy') || '';
-    return String(value || '').trim();
+    if (typeof $argument === 'undefined' || $argument == null) return '';
+    let val = '';
+    if (typeof $argument === 'object') {
+      val = $argument.policy || '';
+    } else {
+      const raw = String($argument).trim();
+      if (!raw) return '';
+      if (raw.indexOf('=') >= 0) {
+        const parsed = pmParse(raw);
+        val = pmDecode(parsed.policy || '');
+      } else {
+        val = raw;
+      }
+    }
+    val = String(val || '').trim();
+    if (!val || val === '默认路由' || val === '{{{policy}}}' || val.toLowerCase() === 'default') return '';
+    return val;
   } catch (_) { return ''; }
 }
+function pmUserPolicy() {
+  try {
+    const argPolicy = pmArgPolicy();
+    if (argPolicy) return argPolicy;
+    const env = (typeof $environment !== 'undefined' && $environment.variables) || {};
+    const value = env.policy || $prefs.valueForKey('pingme_qx_policy') || '';
+    const trimmed = String(value || '').trim();
+    if (!trimmed || trimmed === '默认路由' || trimmed.toLowerCase() === 'default') return '';
+    return trimmed;
+  } catch (_) { return ''; }
+}
+function pmEffectivePolicy(account) {
+  const userPolicy = pmUserPolicy();
+  if (userPolicy) return userPolicy;
+  if (account && account.policy === 'direct') return 'direct';
+  return '';
+}
 function pmPolicyLabel(account) {
-  if (account && account.policy === 'direct') return '直连';
-  const policy = pmUserPolicy();
-  return policy ? `策略 ${policy}` : '默认路由';
+  const policy = pmEffectivePolicy(account);
+  if (!policy) return '默认路由';
+  if (policy.toLowerCase() === 'direct') return '直连';
+  return `策略 ${policy}`;
 }
 function pmRequest(account, path, extra) {
   const p = pmSigned(account, extra);
   const query = Object.keys(p).map(k => `${encodeURIComponent(k)}=${encodeURIComponent(p[k])}`).join('&');
   const opts = { hints: false, redirection: true };
-  const policy = account.policy === 'direct' ? 'direct' : pmUserPolicy();
+  const policy = pmEffectivePolicy(account);
   if (policy) opts.policy = policy;
   return $task.fetch({ url: PM_HOST + path + '?' + query, method: 'GET', headers: pmHeaders(account), opts }).then(resp => {
     let obj;
@@ -270,7 +302,7 @@ async function pmBalance(id, account, store) {
   try {
     return await pmRequest(account, 'queryBalanceAndBonus');
   } catch (e) {
-    if (e.code !== 100008 || account.policy === 'direct') throw e;
+    if (e.code !== 100008 || pmUserPolicy() || account.policy === 'direct') throw e;
     account.policy = 'direct';
     store[id].policy = 'direct';
     pmSave(store);
