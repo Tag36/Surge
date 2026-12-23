@@ -1,15 +1,17 @@
 #!name=中国移动签到
 #!desc=中国移动每日签到及领奖（支持多账号，已适配 Surge，原作者 TG@ZenMoFiShi）
 #!category=签到
+#!arguments=capture:true
+#!arguments-desc=capture: 抓包获取 CK 开关（true 开启，false 禁用；抓完所有账号 CK 后可设为 false 关闭抓包）
 
 [Script]
-CMCC-Sign-Task = type=cron,cronexp="5 8 * * *",wake-system=true,timeout=180,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.1
-CMCC-Mark-Req = type=http-request,pattern="^https://wx\.10086\.cn/qwhdhub/api/mark/",requires-body=false,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.1
-CMCC-Mark-Res = type=http-response,pattern="^https://wx\.10086\.cn/qwhdhub/qwhdmark/",requires-body=false,full-header-mode=true,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.1
-CMCC-TokenLogin-Req = type=http-request,pattern="^https://wx\.10086\.cn/qwhdsso/appTokenLogin",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.1
-CMCC-TokenLogin-Res = type=http-response,pattern="^https://wx\.10086\.cn/qwhdsso/appTokenLogin",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.1
-CMCC-AutoLogin-Req = type=http-request,pattern="^https://client\.app\.coc\.10086\.cn/biz-orange/LN/.+autoLogin",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.1
-CMCC-AutoLogin-Res = type=http-response,pattern="^https://client\.app\.coc\.10086\.cn/biz-orange/LN/.+autoLogin",requires-body=true,max-size=-1,full-header-mode=true,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.1
+CMCC-Sign-Task = type=cron,cronexp="5 8 * * *",wake-system=true,timeout=180,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.2
+CMCC-Mark-Req = type=http-request,pattern="^https://wx\.10086\.cn/qwhdhub/api/mark/",requires-body=false,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.2,argument="capture={{{capture}}}"
+CMCC-Mark-Res = type=http-response,pattern="^https://wx\.10086\.cn/qwhdhub/qwhdmark/",requires-body=false,full-header-mode=true,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.2,argument="capture={{{capture}}}"
+CMCC-TokenLogin-Req = type=http-request,pattern="^https://wx\.10086\.cn/qwhdsso/appTokenLogin",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.2,argument="capture={{{capture}}}"
+CMCC-TokenLogin-Res = type=http-response,pattern="^https://wx\.10086\.cn/qwhdsso/appTokenLogin",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.2,argument="capture={{{capture}}}"
+CMCC-AutoLogin-Req = type=http-request,pattern="^https://client\.app\.coc\.10086\.cn/biz-orange/LN/.+autoLogin",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.2,argument="capture={{{capture}}}"
+CMCC-AutoLogin-Res = type=http-response,pattern="^https://client\.app\.coc\.10086\.cn/biz-orange/LN/.+autoLogin",requires-body=true,max-size=-1,full-header-mode=true,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.0.2,argument="capture={{{capture}}}"
 
 [MITM]
 hostname = %APPEND% wx.10086.cn, client.app.coc.10086.cn

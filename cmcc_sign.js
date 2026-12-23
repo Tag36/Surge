@@ -1066,7 +1066,28 @@ async function cmccTask() {
     }
 }
 
+function cmccCaptureEnabled() {
+    try {
+        if (typeof $argument === "undefined" || $argument == null) return true;
+        var val = "";
+        if (typeof $argument === "object") {
+            val = $argument.capture;
+        } else {
+            var raw = String($argument).trim();
+            if (!raw) return true;
+            var m = /(?:^|&)capture=([^&]*)/i.exec(raw);
+            val = m ? decodeURIComponent(m[1]) : raw;
+        }
+        var s = String(val == null ? "" : val).trim().toLowerCase();
+        if (s === "false" || s === "0" || s === "off" || s === "no") return false;
+        return true;
+    } catch (e) {
+        return true;
+    }
+}
+
 function cmccRewrite() {
+    if (!cmccCaptureEnabled()) return;
     if (typeof $response !== "undefined" && $response) {
         cmccOnResponse();
         return;
