@@ -343,36 +343,60 @@ function cmccLog(text) {
     console.log("[中国移动签到] " + text);
 }
 
-function cmccMaskPhone(p) {
+function cmccNormalizePhone(p) {
     var s = String(p || "").replace(/\D/g, "");
-    if (s.length === 11) return s.slice(0, 3) + "****" + s.slice(7);
-    return s || "";
+    return /^1\d{10}$/.test(s) ? s : "";
+}
+
+function cmccPhoneFromHex(hex) {
+    if (!hex) return "";
+    var n = parseInt(String(hex), 16);
+    if (!n || !isFinite(n)) return "";
+    return cmccNormalizePhone(String(n));
+}
+
+function cmccMaskPhone(p) {
+    var s = cmccNormalizePhone(p);
+    if (s) return s.slice(0, 3) + "****" + s.slice(7);
+    return String(p || "");
 }
 
 function cmccStatePhone(st) {
     if (!st) return "";
     if (st.base && st.base.userCheckId) {
-        var n = parseInt(String(st.base.userCheckId), 16);
-        if (n && String(n).length === 11) return String(n);
+        var ph = cmccPhoneFromHex(st.base.userCheckId);
+        if (ph) return ph;
     }
-    if (st.phone) return String(st.phone);
+    var direct = cmccNormalizePhone(st.phone);
+    if (direct) return direct;
+    if (st.tpl) {
+        try {
+            var tpl = JSON.parse(st.tpl);
+            if (tpl && tpl.tel) {
+                var tp = cmccNormalizePhone(tpl.tel);
+                if (tp) return tp;
+            }
+        } catch (e) {}
+    }
     return "";
 }
 
-function cmccNotify(subtitle, body) {
-    var st = cmccLoad();
-    var ph = cmccMaskPhone(cmccStatePhone(st));
-    var sub = (ph ? ph + " · " : "") + (subtitle || "");
-    try { $notify("中国移动签到", sub, body || ""); } catch (e) {}
+function cmccNotifyRaw(subtitle, body) {
+    try { $notify("中国移动签到", subtitle || "", body || ""); } catch (e) {}
 }
 
-function cmccCaptureNotify(detail) {
-    var st = cmccLoad();
+function cmccCaptureNotify(key, detail, force) {
+    var db = cmccLoadDb();
+    var st = db.accounts[key];
+    if (!st) return;
     var now = Date.now();
-    if (st.ckNotifyAt && now - Number(st.ckNotifyAt) < 120000) return;
+    if (!force && st.ckNotifyAt && now - Number(st.ckNotifyAt) < 120000) return;
     st.ckNotifyAt = now;
-    cmccSave(st);
-    cmccNotify("CK 已获取", detail || "之后会自动签到，也可先手动运行任务「中国移动签到」");
+    db.accounts[key] = st;
+    cmccSaveDb(db);
+    var label = cmccAccountLabel(db, key);
+    var countInfo = db.order.length > 1 ? "（共 " + db.order.length + " 个账号）" : "";
+    cmccNotifyRaw(label + " · CK 已获取" + countInfo, detail || "之后会自动签到，也可先手动运行任务「CMCC-Sign-Task」");
 }
 
 function cmccSleep(ms) {
@@ -469,24 +493,89 @@ function cmccAppTokenFromHeaders(headers) {
     return "";
 }
 
-function cmccLoad() {
-    try { return JSON.parse($prefs.valueForKey(CMCC_STORE) || "{}") || {}; } catch (e) { return {}; }
+function cmccLoadDb() {
+    var raw = null;
+    try { raw = JSON.parse($prefs.valueForKey(CMCC_STORE) || "{}") || {}; } catch (e) { raw = {}; }
+    if (raw && raw.version === 2 && raw.accounts && typeof raw.accounts === "object") {
+        var order = Array.isArray(raw.order) ? raw.order.filter(function (k) { return !!raw.accounts[k]; }) : [];
+        var allKeys = Object.keys(raw.accounts);
+        for (var i = 0; i < allKeys.length; i++) {
+            if (order.indexOf(allKeys[i]) < 0) order.push(allKeys[i]);
+        }
+        raw.order = order;
+        if (!raw.active || !raw.accounts[raw.active]) raw.active = order.length ? order[order.length - 1] : "";
+        return raw;
+    }
+    var db = { version: 2, order: [], active: "", accounts: {} };
+    if (raw && (raw.tpl || raw.appToken || raw.jwt || raw.h5Cookie || raw.h5Token || raw.phone || raw.base)) {
+        var key = cmccNormalizePhone(cmccStatePhone(raw)) || "default";
+        db.accounts[key] = raw;
+        db.order.push(key);
+        db.active = key;
+        cmccSaveDb(db);
+    }
+    return db;
 }
 
-function cmccSave(state) {
-    try { $prefs.setValueForKey(JSON.stringify(state), CMCC_STORE); } catch (e) {}
+function cmccSaveDb(db) {
+    try { $prefs.setValueForKey(JSON.stringify(db), CMCC_STORE); } catch (e) {}
 }
 
-function cmccUpdate(patch) {
-    var st = cmccLoad();
+function cmccAccountLabel(db, key) {
+    var idx = db && Array.isArray(db.order) ? db.order.indexOf(key) : -1;
+    return "账号 " + (idx >= 0 ? idx + 1 : 1);
+}
+
+function cmccSaveAccount(key, st) {
+    var db = cmccLoadDb();
+    if (!key) key = cmccNormalizePhone(cmccStatePhone(st)) || db.active || "default";
+    db.accounts[key] = st;
+    if (db.order.indexOf(key) < 0) db.order.push(key);
+    cmccSaveDb(db);
+}
+
+function cmccMergeInto(target, patch) {
+    var st = Object.assign({}, target || {});
     var keys = Object.keys(patch || {});
     for (var i = 0; i < keys.length; i++) {
         var k = keys[i];
         if (k === "base" && patch.base && st.base) st.base = Object.assign({}, st.base, patch.base);
         else st[k] = patch[k];
     }
-    cmccSave(st);
     return st;
+}
+
+function cmccUpdateAccount(patch, explicitPhone, explicitKey) {
+    var db = cmccLoadDb();
+    var phone = cmccNormalizePhone(explicitPhone) || cmccNormalizePhone(cmccStatePhone(patch));
+    var key = "";
+    var isNew = false;
+    if (explicitKey && db.accounts[explicitKey]) {
+        key = explicitKey;
+    } else if (phone) {
+        key = phone;
+        if (db.accounts["default"] && !db.accounts[phone]) {
+            db.accounts[phone] = db.accounts["default"];
+            delete db.accounts["default"];
+            var di = db.order.indexOf("default");
+            if (di >= 0) db.order[di] = phone;
+        }
+        if (!db.accounts[phone]) isNew = true;
+        db.active = phone;
+    } else {
+        key = (db.active && db.accounts[db.active])
+            ? db.active
+            : (db.order.length ? db.order[db.order.length - 1] : "default");
+        if (!db.accounts[key]) isNew = true;
+    }
+    var hadTpl = !!(db.accounts[key] && db.accounts[key].tpl);
+    var merged = cmccMergeInto(db.accounts[key], patch);
+    if (phone && !merged.phone) merged.phone = phone;
+    db.accounts[key] = merged;
+    if (db.order.indexOf(key) < 0) db.order.push(key);
+    if (!db.active) db.active = key;
+    cmccSaveDb(db);
+    return { db: db, key: key, state: merged, isNew: isNew, hadTpl: hadTpl };
 }
 
 function cmccPickParams(text, out) {
@@ -498,7 +587,7 @@ function cmccPickParams(text, out) {
     if (c && c[1]) out.channelId = c[1];
 }
 
-function cmccLearnParams(url, referer) {
+function cmccLearnParams(url, referer, explicitKey) {
     var patch = {};
     function add(s) {
         if (!s) return;
@@ -517,7 +606,7 @@ function cmccLearnParams(url, referer) {
     }
     add(url);
     add(referer);
-    if (Object.keys(patch).length) cmccUpdate(patch);
+    if (Object.keys(patch).length) cmccUpdateAccount(patch, "", explicitKey);
 }
 
 function cmccOnRequestHeader() {
@@ -526,14 +615,16 @@ function cmccOnRequestHeader() {
     if (/\/qwhdhub\/api\/mark\//.test(url)) {
         var ck = cmccHeader(headers, "cookie");
         var m = /(?:^|;\s*)QWHD_SESSION_TOKEN=([^;]+)/.exec(ck);
+        var key = "";
         if (m) {
             var patch = { h5Token: m[1], h5At: Date.now(), h5Cookie: ck };
             var ref = cmccHeader(headers, "referer");
             if (/\/qwhdmark\//.test(ref)) patch.referer = ref;
-            cmccUpdate(patch);
-            cmccCaptureNotify("活动 CK 已获取");
+            var res = cmccUpdateAccount(patch);
+            key = res.key;
+            cmccCaptureNotify(key, "活动 CK 已获取", res.isNew);
         }
-        cmccLearnParams(url, cmccHeader(headers, "referer"));
+        cmccLearnParams(url, cmccHeader(headers, "referer"), key);
     }
 }
 
@@ -558,9 +649,11 @@ function cmccOnRequestBody() {
         if (Object.keys(base).length) patch.base = base;
         var ua = cmccHeader(headers, "user-agent");
         if (ua) patch.h5Ua = ua;
-        cmccUpdate(patch);
-        cmccLearnParams(url, cmccHeader(headers, "referer"));
-        if (patch.appToken || patch.base) cmccCaptureNotify("App CK 已保存，之后可自动签到");
+        var phone = cmccPhoneFromHex(obj.userCheckId);
+        if (phone) patch.phone = phone;
+        var res = cmccUpdateAccount(patch, phone);
+        cmccLearnParams(url, cmccHeader(headers, "referer"), res.key);
+        if (patch.appToken || patch.base) cmccCaptureNotify(res.key, "App CK 已保存，之后可自动签到", res.isNew);
         return;
     }
     if (/\/biz-orange\/LN\/.+\/autoLogin/i.test(url)) {
@@ -572,10 +665,10 @@ function cmccOnRequestBody() {
         var p = { tpl: plain, xk: String(tpl.xk), tplUrl: url, tplAt: Date.now() };
         var ua2 = cmccHeader(headers, "user-agent");
         if (ua2) p.tplUa = ua2;
-        if (tpl.tel) p.phone = String(tpl.tel);
-        var hadTpl = !!cmccLoad().tpl;
-        cmccUpdate(p);
-        if (!hadTpl) cmccCaptureNotify("自动登录模板已保存，可自动刷新 CK");
+        var tel = cmccNormalizePhone(tpl.tel);
+        if (tel) p.phone = tel;
+        var res2 = cmccUpdateAccount(p, tel);
+        if (res2.isNew || !res2.hadTpl) cmccCaptureNotify(res2.key, "自动登录模板已保存，可自动刷新 CK", res2.isNew);
     }
 }
 
@@ -591,18 +684,18 @@ function cmccOnResponse() {
         var patch = { h5Token: map.QWHD_SESSION_TOKEN, h5At: Date.now(), h5Cookie: parts.join("; ") };
         var reqUrl = (typeof $request !== "undefined" && $request && $request.url) || "";
         if (/\/qwhdmark\//.test(reqUrl)) patch.referer = reqUrl;
-        cmccUpdate(patch);
-        cmccCaptureNotify("活动 CK 已获取");
+        var resH5 = cmccUpdateAccount(patch);
+        cmccCaptureNotify(resH5.key, "活动 CK 已获取", resH5.isNew);
     }
     if (typeof body !== "string" || !body.length) return;
     var obj = null;
     try { obj = JSON.parse(body); } catch (e) {}
     if (obj) {
         if (obj.code === "SUCCESS" && obj.data && obj.data.jwt) {
-            cmccUpdate({ jwt: String(obj.data.jwt), jwtAt: Date.now() });
-            cmccCaptureNotify("登录凭证已更新");
+            var resJwt = cmccUpdateAccount({ jwt: String(obj.data.jwt), jwtAt: Date.now() });
+            cmccCaptureNotify(resJwt.key, "登录凭证已更新", resJwt.isNew);
             if (obj.data.url) {
-                try { cmccLearnParams("", decodeURIComponent(obj.data.url)); } catch (e) { cmccLearnParams("", obj.data.url); }
+                try { cmccLearnParams("", decodeURIComponent(obj.data.url), resJwt.key); } catch (e) { cmccLearnParams("", obj.data.url, resJwt.key); }
             }
         }
         return;
@@ -616,9 +709,10 @@ function cmccOnResponse() {
         var at = cmccAppTokenFromHeaders(headers);
         if (at) {
             var okPatch = { appToken: at, appTokenAt: Date.now() };
-            if (d.rspBody && /^1\d{10}$/.test(String(d.rspBody.userName || ""))) okPatch.phone = String(d.rspBody.userName);
-            cmccUpdate(okPatch);
-            cmccCaptureNotify("App CK 已获取");
+            var respPhone = d.rspBody ? cmccNormalizePhone(d.rspBody.userName) : "";
+            if (respPhone) okPatch.phone = respPhone;
+            var resApp = cmccUpdateAccount(okPatch, respPhone);
+            cmccCaptureNotify(resApp.key, "App CK 已获取", resApp.isNew);
         }
     }
 }
@@ -709,7 +803,7 @@ async function cmccPostLogin(st, lp, kind, value) {
     return json;
 }
 
-async function cmccMint(st) {
+async function cmccMint(key, st) {
     var now = Date.now();
     if (!cmccMintAllowed(st)) throw new Error("缺少可用的自动登录模板，请冷启动中国移动 App 一次");
     if (st.blockedUntil && Number(st.blockedUntil) > now) throw new Error("登录风控静默中，暂不自动刷新 CK");
@@ -726,7 +820,7 @@ async function cmccMint(st) {
     var sign = cmMd5(tok + "_" + ts + "_" + nonce + "_" + jsid);
     var payload = cmccAesEncStr(plain, CMCC_REQ_KEY, CMCC_REQ_IV);
     st.mintAt = now;
-    cmccSave(st);
+    cmccSaveAccount(key, st);
     var res = await $task.fetch({
         url: url,
         method: "POST",
@@ -761,7 +855,7 @@ async function cmccMint(st) {
         if (block) {
             st.blockedUntil = Date.now() + block;
             st.blockedCode = code;
-            cmccSave(st);
+            cmccSaveAccount(key, st);
         }
         throw new Error("自动登录失败：" + code + " " + (obj.retDesc || ""));
     }
@@ -771,12 +865,12 @@ async function cmccMint(st) {
     st.appTokenAt = Date.now();
     st.blockedUntil = 0;
     st.blockedCode = "";
-    cmccSave(st);
+    cmccSaveAccount(key, st);
     cmccLog("已自动刷新 App CK");
     return at;
 }
 
-async function cmccEstablish(st, force) {
+async function cmccEstablish(key, st, force) {
     var now = Date.now();
     if (!force && st.h5Cookie && st.referer && now - Number(st.h5At || 0) < 20 * 60 * 1000) {
         return { cookie: st.h5Cookie, referer: st.referer };
@@ -792,7 +886,7 @@ async function cmccEstablish(st, force) {
         if (resp.code !== "SUCCESS") resp = null;
     }
     if (!resp) {
-        var fresh = await cmccMint(st);
+        var fresh = await cmccMint(key, st);
         resp = await cmccPostLogin(st, lp, "token", fresh);
         if (resp.code !== "SUCCESS") throw new Error("App 登录失败：" + (resp.code || "") + " " + (resp.msg || ""));
     }
@@ -822,9 +916,9 @@ async function cmccEstablish(st, force) {
     st.h5Token = map.QWHD_SESSION_TOKEN;
     st.h5At = now;
     st.referer = data.url;
-    cmccSave(st);
+    cmccSaveAccount(key, st);
     cmccLog("活动 CK 已刷新");
-    cmccLearnParams("", data.url);
+    cmccLearnParams("", data.url, key);
     return { cookie: st.h5Cookie, referer: data.url };
 }
 
@@ -852,18 +946,22 @@ async function cmccMarkApi(st, session, path, body) {
     return json;
 }
 
-async function cmccTask() {
-    var st = cmccLoad();
+async function cmccRunOne(key, st, displayName) {
     cmccEnsureBase(st);
+    var masked = cmccMaskPhone(cmccStatePhone(st)) || key;
     if (!st.jwt && !st.appToken && !st.tpl) {
-        cmccNotify("尚未获取 CK", "请打开中国移动 App → 我的 → 签到有礼，进入签到页一次后自动获取");
-        return;
+        return {
+            displayName: displayName,
+            masked: masked,
+            lines: ["尚未获取 CK", "请打开中国移动 App → 我的 → 签到有礼 进入签到页一次"],
+            error: true
+        };
     }
     var today = cmccToday();
-    var session = await cmccEstablish(st, false);
+    var session = await cmccEstablish(key, st, false);
     var status = await cmccMarkApi(st, session, "mark31/markstatus", {});
     if (!status || status.code !== "SUCCESS") {
-        session = await cmccEstablish(st, true);
+        session = await cmccEstablish(key, st, true);
         status = await cmccMarkApi(st, session, "mark31/markstatus", {});
     }
     if (!status || status.code !== "SUCCESS") {
@@ -916,10 +1014,56 @@ async function cmccTask() {
     st.lastRun = new Date().toISOString();
     st.lastDate = today;
     st.lastResult = lines.join("；");
-    cmccSave(st);
-    cmccLog(lines.join(" | "));
-    if (lines.length === 1) cmccNotify(lines[0], "");
-    else cmccNotify(lines[0], lines.slice(1).join("\n"));
+    cmccSaveAccount(key, st);
+    return { displayName: displayName, masked: masked, lines: lines, error: false };
+}
+
+async function cmccTask() {
+    var db = cmccLoadDb();
+    var keys = db.order.filter(function (k) {
+        var a = db.accounts[k];
+        return a && (a.jwt || a.appToken || a.tpl || a.h5Cookie);
+    });
+    if (!keys.length) {
+        cmccNotifyRaw("尚未获取 CK", "请打开中国移动 App → 我的 → 签到有礼，进入签到页一次后自动获取");
+        return;
+    }
+    var results = [];
+    for (var i = 0; i < keys.length; i++) {
+        var key = keys[i];
+        var st = db.accounts[key];
+        var displayName = "账号 " + (i + 1);
+        var masked = cmccMaskPhone(cmccStatePhone(st)) || key;
+        try {
+            var res = await cmccRunOne(key, st, displayName);
+            cmccLog(displayName + "（" + res.masked + "）：" + res.lines.join(" | "));
+            results.push(res);
+        } catch (err) {
+            var msg = cmccError(err);
+            cmccLog(displayName + "（" + masked + "）任务失败：" + msg);
+            var isAuth = /CK|登录|会话|sid|风控|模板|App/.test(msg);
+            results.push({
+                displayName: displayName,
+                masked: masked,
+                lines: isAuth
+                    ? ["CK 已失效，请重新获取", msg]
+                    : ["签到失败：" + msg.slice(0, 120)],
+                error: true
+            });
+        }
+        if (i + 1 < keys.length) await cmccSleep(1500);
+    }
+    if (results.length === 1) {
+        var only = results[0];
+        var sub = only.displayName + " · " + (only.lines[0] || "执行完成");
+        var body = only.lines.length > 1 ? only.lines.slice(1).join("\n") : "";
+        cmccNotifyRaw(sub, body);
+    } else {
+        var summaryLines = results.map(function (r) {
+            return r.displayName + "：" + r.lines.join("｜");
+        });
+        cmccNotifyRaw("执行完成（" + results.length + " 个账号）", summaryLines.join("\n"));
+    }
 }
 
 function cmccRewrite() {
@@ -938,11 +1082,7 @@ if (typeof $request === "undefined" && typeof $response === "undefined") {
     cmccTask().catch(function (err) {
         var msg = cmccError(err);
         cmccLog("任务失败：" + msg);
-        if (/CK|登录|会话|sid|风控|模板|App/.test(msg)) {
-            cmccNotify("CK 已失效，请重新获取", msg + "\n请打开中国移动 App → 我的 → 签到有礼 进入签到页一次");
-        } else {
-            cmccNotify("签到失败", msg.slice(0, 160));
-        }
+        cmccNotifyRaw("签到异常", msg.slice(0, 160));
     }).then(function () { $done(); }, function () { $done(); });
 } else {
     try { cmccRewrite(); } catch (e) { cmccLog("CK 捕获失败：" + cmccError(e)); }
