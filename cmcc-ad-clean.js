@@ -205,28 +205,160 @@ function cmMd5(str) {
   return out;
 }
 
+var CM_DEFAULTS = {
+  HideTopFamily: false,
+  HideTopAge: false,
+  HideTopPhone: false,
+  HideTopNearby: false,
+  HideTopAI: false,
+  HideTopEnterprise: false,
+  HideBottomAI: true,
+  HideBottomVideo: false
+};
+
+function cmParseArgs() {
+  var cfg = Object.assign({}, CM_DEFAULTS);
+  try {
+    if (typeof $argument === "undefined" || $argument == null) return cfg;
+    if (typeof $argument === "object") {
+      Object.keys(CM_DEFAULTS).forEach(function (k) {
+        if ($argument[k] !== undefined) cfg[k] = String($argument[k]).trim().toLowerCase() === "true";
+      });
+      return cfg;
+    }
+    String($argument).split("&").forEach(function (pair) {
+      var eq = pair.indexOf("=");
+      if (eq <= 0) return;
+      var k = pair.slice(0, eq).trim();
+      var v = pair.slice(eq + 1).trim();
+      try { v = decodeURIComponent(v); } catch (e) {}
+      if (k in cfg && v && v.indexOf("{{{") < 0) {
+        var low = v.toLowerCase();
+        if (low === "true" || low === "1" || low === "yes") cfg[k] = true;
+        else if (low === "false" || low === "0" || low === "no") cfg[k] = false;
+      }
+    });
+  } catch (e) {}
+  return cfg;
+}
+var CM_CFG = cmParseArgs();
+
 function cmClearBubble(n) {
   n.bubble = "0"; n.bubbleShow = "0";
   n.bubbleText1 = ""; n.bubbleText2 = ""; n.bubbleText3 = ""; n.bubbleText4 = ""; n.bubbleText5 = "";
 }
+
+function cmShouldHideTopTab(tab) {
+  if (!tab || typeof tab !== "object") return false;
+  var channelId = String(tab.channelId || "");
+  var tabId = String(tab.tabId || "");
+  var name = String(tab.tabName || tab.labelName || tab.name || tab.title || "");
+  if (channelId === "P00000063396" || tabId === "1" || name === "爱家") return !!CM_CFG.HideTopFamily;
+  if (channelId === "P00000063397" || tabId === "2" || name === "网龄") return !!CM_CFG.HideTopAge;
+  if (channelId === "P00000090722" || tabId === "3" || name === "手机") return !!CM_CFG.HideTopPhone;
+  if (channelId === "P00000090723" || tabId === "4" || name === "附近厅") return !!CM_CFG.HideTopNearby;
+  if (channelId === "P00000091555" || channelId === "P00000091557" || tabId === "5" || /^AI/i.test(name)) return !!CM_CFG.HideTopAI;
+  if (channelId === "P00000091556" || tabId === "6" || name === "政企") return !!CM_CFG.HideTopEnterprise;
+  return false;
+}
+
+var CM_BOTTOM_VIDEO_IDS = { CT00115: true, CT00108: true, CT00032: true };
+var CM_BOTTOM_VIDEO_URL_HINTS = ["/native/common/CT00032", "/native/common/CT00115"];
+var CM_BOTTOM_VIDEO_NAMES = ["视频", "探索", "娱乐"];
+var CM_BOTTOM_PROTECTED_IDS = { CT00033: true, CT00113: true, ZF10001: true };
+var CM_BOTTOM_PROTECTED_NAMES = ["首页", "通信", "通话", "通信顶标", "我的"];
+
+function cmBottomTitle(tab) {
+  return String((tab && (tab.navigationTitle || tab.navigationName)) || "");
+}
+function cmIsProtectedBottomTab(tab) {
+  var navId = String((tab && tab.navigationId) || "");
+  if (CM_BOTTOM_PROTECTED_IDS[navId]) return true;
+  var title = cmBottomTitle(tab);
+  return CM_BOTTOM_PROTECTED_NAMES.indexOf(title) >= 0;
+}
+function cmIsNativeBottomTab(tab) {
+  var nf = String((tab && tab.nativeFunc) || "");
+  if (nf !== "" && nf !== "0") return true;
+  return String((tab && tab.navigationType) || "") === "3";
+}
+function cmIsBottomVideoTab(tab) {
+  if (!tab || cmIsProtectedBottomTab(tab)) return false;
+  var navId = String(tab.navigationId || "");
+  if (CM_BOTTOM_VIDEO_IDS[navId]) return true;
+  var navUrl = String(tab.navigationUrl || "");
+  for (var u = 0; u < CM_BOTTOM_VIDEO_URL_HINTS.length; u++) {
+    if (navUrl.indexOf(CM_BOTTOM_VIDEO_URL_HINTS[u]) >= 0) return true;
+  }
+  return CM_BOTTOM_VIDEO_NAMES.indexOf(cmBottomTitle(tab)) >= 0;
+}
+function cmIsBottomExtraAITab(tab) {
+  if (!tab || cmIsProtectedBottomTab(tab)) return false;
+  var ic = String(tab.iconType || "");
+  if (ic === "6" || ic === "7") return true;
+  var title = cmBottomTitle(tab);
+  if (/灵犀|^AI/i.test(title) && !cmIsNativeBottomTab(tab)) return true;
+  return false;
+}
+function cmIsSlotContinuous(list) {
+  var seen = {}, max = 0;
+  for (var i = 0; i < list.length; i++) {
+    var t = String((list[i] && list[i].iconType) || "");
+    if (!t) continue;
+    seen[t] = true;
+    var n = parseInt(t, 10);
+    if (!isNaN(n) && n > max) max = n;
+  }
+  for (var s = 1; s <= max; s++) {
+    if (!seen[String(s)]) return false;
+  }
+  return true;
+}
+
 function cmTabs(list) {
   if (!Array.isArray(list)) return false;
-  var out = [], changed = false;
-  for (var i = 0; i < list.length; i++) {
-    var n = list[i], ic = String(n && n.iconType);
-    if (ic === "2" || ic === "4" || ic === "6" || ic === "7") { changed = true; continue; }
-    if (ic === "3") {
-      if (n.lingxiFlag !== "0" || n.lingxiPicture || n.lingxiPictureGlobal || n.bubble !== "0") changed = true;
-      n.lingxiFlag = "0"; n.lingxiPicture = ""; n.lingxiPictureGlobal = "";
+  var working = list.slice();
+  var changed = false;
+
+  // 1. 按安全规则尝试移除可安全删除的底栏项（非核心保护项 + 删后 iconType 仍保持连续）
+  for (var i = working.length - 1; i >= 0; i--) {
+    var tab = working[i];
+    if (!tab || cmIsProtectedBottomTab(tab)) continue;
+    var wantDelete = false;
+    if (CM_CFG.HideBottomAI && cmIsBottomExtraAITab(tab)) wantDelete = true;
+    if (CM_CFG.HideBottomVideo && cmIsBottomVideoTab(tab) && !cmIsNativeBottomTab(tab)) wantDelete = true;
+    if (!wantDelete) continue;
+    var trial = working.slice(0, i).concat(working.slice(i + 1));
+    if (cmIsSlotContinuous(trial)) {
+      working = trial;
+      changed = true;
+    }
+  }
+
+  // 2. 处理灵犀/AI 图标字段与红点气泡（不破坏正常槽位）
+  for (var j = 0; j < working.length; j++) {
+    var n = working[j];
+    if (!n) continue;
+    if (CM_CFG.HideBottomAI) {
+      if (String(n.lingxiFlag || "0") !== "0" || n.lingxiPicture || n.lingxiPictureGlobal) {
+        n.lingxiFlag = "0";
+        n.lingxiPicture = "";
+        n.lingxiPictureGlobal = "";
+        changed = true;
+      }
+    }
+    if (n.bubble !== "0" || n.bubbleShow !== "0") {
       cmClearBubble(n);
+      changed = true;
     } else {
-      if (n.bubble !== "0" || n.bubbleShow !== "0") changed = true;
       cmClearBubble(n);
     }
-    out.push(n);
   }
-  list.length = 0;
-  for (i = 0; i < out.length; i++) list.push(out[i]);
+
+  if (changed) {
+    list.length = 0;
+    for (var k = 0; k < working.length; k++) list.push(working[k]);
+  }
   return changed;
 }
 function cmNoCorner(o, depth) {
@@ -245,11 +377,16 @@ function cmNoCorner(o, depth) {
 
 var CM_RULES = {
   "DN/init/getNavigation": function (b) {
-    if (!b.bnavigationService || !Array.isArray(b.bnavigationService.navigationList)) return false;
-    var c = cmTabs(b.bnavigationService.navigationList);
-    if (b.labelList && Array.isArray(b.labelList.topTabList) && b.labelList.topTabList.length > 1) {
-      b.labelList.topTabList = b.labelList.topTabList.slice(0, 1);
-      c = true;
+    var c = false;
+    if (b.bnavigationService && Array.isArray(b.bnavigationService.navigationList)) {
+      if (cmTabs(b.bnavigationService.navigationList)) c = true;
+    }
+    if (b.labelList && Array.isArray(b.labelList.topTabList)) {
+      var origLen = b.labelList.topTabList.length;
+      b.labelList.topTabList = b.labelList.topTabList.filter(function (tab) {
+        return !cmShouldHideTopTab(tab);
+      });
+      if (b.labelList.topTabList.length !== origLen) c = true;
     }
     return c;
   },
@@ -262,10 +399,32 @@ var CM_RULES = {
   "DN/homePage/getTopAreaList": function (b) {
     if (!Array.isArray(b.areaList)) return false;
     var keep = b.areaList.filter(function (a) {
-      return (a.moduleList || []).some(function (m) { return m.moduleId === "XBMB01" || m.moduleId === "XBZB01"; });
+      return (a.moduleList || []).some(function (m) {
+        return m.moduleId === "XBMB01" || m.moduleId === "XBZB01" || m.moduleId === "XBTB01";
+      });
     });
     if (!keep.length) return false;
     var c = keep.length !== b.areaList.length || b.lastPage !== true;
+    keep.forEach(function (area) {
+      (area.moduleList || []).forEach(function (m) {
+        if (m && m.moduleId === "XBTB01" && Array.isArray(m.codeTableList)) {
+          var beforeLen = m.codeTableList.length;
+          m.codeTableList = m.codeTableList.filter(function (tab) { return !cmShouldHideTopTab(tab); });
+          if (m.codeTableList.length !== beforeLen) c = true;
+        }
+        if (m && m.moduleId === "XBZB01" && Array.isArray(m.adverList)) {
+          m.adverList.forEach(function (ad) {
+            if (!ad) return;
+            if (String(ad.cornerIsShow) === "1" || String(ad.vCornerMarkShow) === "1" || String(ad.vCornerMark || "")) {
+              ad.cornerIsShow = "0";
+              ad.vCornerMarkShow = "0";
+              ad.vCornerMark = "";
+              c = true;
+            }
+          });
+        }
+      });
+    });
     b.areaList = keep;
     b.lastPage = true;
     b.lastAreaId = keep[keep.length - 1].areaId;

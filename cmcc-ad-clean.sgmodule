@@ -1,16 +1,14 @@
 #!name=中国移动 App 净化
-#!desc=去除开屏广告、首页弹窗与悬浮广告、推荐区块，精简底部导航与我的页，清除红点角标、推送、Toast 与搜索热词（已适配 Surge，原作者 TG@ZenMoFiShi）
+#!desc=去除开屏、弹窗、悬浮与推荐广告，支持自定义首页顶部 Tab 与底部 AI/视频入口，「我的」页保持精简（已适配 Surge，原作者 TG@ZenMoFiShi / 参考 TomCatXue）
 #!category=去广告
+#!arguments=HideTopFamily:false,HideTopAge:false,HideTopPhone:false,HideTopNearby:false,HideTopAI:false,HideTopEnterprise:false,HideBottomAI:true,HideBottomVideo:false
+#!arguments-desc=首页顶部 Tab 与底栏自定义开关（true 隐藏，false 显示）：\nHideTopFamily: 隐藏首页顶部「爱家」\nHideTopAge: 隐藏首页顶部「网龄」\nHideTopPhone: 隐藏首页顶部「手机」\nHideTopNearby: 隐藏首页顶部「附近厅」\nHideTopAI: 隐藏首页顶部「AI 尝鲜」\nHideTopEnterprise: 隐藏首页顶部「政企」\nHideBottomAI: 隐藏底部 AI/灵犀入口（true 隐藏，false 显示）\nHideBottomVideo: 安全隐藏底栏「视频/探索/娱乐」（不破坏底栏槽位时生效）
 
 [URL Rewrite]
 ^https?://client\.app\.coc\.10086\.cn/biz-orange/DN/init/startInit _ reject
 
-[Map Local]
-^https://res\.app\.coc\.10086\.cn/zmfs/(blank|clear)\.png data-type=base64 data="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=" status-code=200 header="Content-Type: image/png|Cache-Control: no-cache"
-^https://res\.app\.coc\.10086\.cn/zmfs/blank\.html data-type=text data="" status-code=200 header="Content-Type: text/html; charset=utf-8"
-
 [Script]
-CMCC-Ad-Clean = type=http-response,pattern="^https://client\.app\.coc\.10086\.cn/biz-orange/(DN/init/getNavigation|DN/bottomNavigationService/getNavigationInfo|DN/homePage/getTopAreaList|DN/multipleInterfaces/aggregationData|DN/myPageNew/getMyPageNew|DN/mypage/getMyPageWaterFall|SHS/codeTable/getHomeCodeTableList|SHS/codeTable/getPointConfiqUration|DH/toast/august/getToast|DH/message_query/index/getLatestPushMsg|DH/msg/ph/unReadTotal|DN/searchWord/getSearchWordInfo)(\?|$)",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc-ad-clean.js?v=1.0.3
+CMCC-Ad-Clean = type=http-response,pattern="^https://client\.app\.coc\.10086\.cn/biz-orange/(DN/init/getNavigation|DN/bottomNavigationService/getNavigationInfo|DN/homePage/getTopAreaList|DN/multipleInterfaces/aggregationData|DN/myPageNew/getMyPageNew|DN/mypage/getMyPageWaterFall|SHS/codeTable/getHomeCodeTableList|SHS/codeTable/getPointConfiqUration|DH/toast/august/getToast|DH/message_query/index/getLatestPushMsg|DH/msg/ph/unReadTotal|DN/searchWord/getSearchWordInfo)(\?|$)",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc-ad-clean.js?v=1.1.0,argument="HideTopFamily={{{HideTopFamily}}}&HideTopAge={{{HideTopAge}}}&HideTopPhone={{{HideTopPhone}}}&HideTopNearby={{{HideTopNearby}}}&HideTopAI={{{HideTopAI}}}&HideTopEnterprise={{{HideTopEnterprise}}}&HideBottomAI={{{HideBottomAI}}}&HideBottomVideo={{{HideBottomVideo}}}"
 
 [MITM]
-hostname = %APPEND% client.app.coc.10086.cn, res.app.coc.10086.cn
+hostname = %APPEND% client.app.coc.10086.cn
