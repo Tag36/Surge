@@ -14,7 +14,7 @@ hostname = client.app.coc.10086.cn, res.app.coc.10086.cn
 */
 
 var CM_KEYS = { "14": ["52595630684356316c5632354b59564a", "566a465351315a74566b517852546c51"], "2": ["47533756656c6b4a6c35495431757751", "39373931303237333431373131383139"] };
-var CM_BLANK_IMG = "https://res.app.coc.10086.cn/zmfs/blank.png";
+var CM_BLANK_IMG = "https://res.app.coc.10086.cn/zmfs/blank.png?t=2";
 var CM_BLANK_URL = "https://res.app.coc.10086.cn/zmfs/blank.html";
 
 function cmHex(s) {
