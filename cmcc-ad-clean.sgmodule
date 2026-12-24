@@ -6,11 +6,11 @@
 ^https?://client\.app\.coc\.10086\.cn/biz-orange/DN/init/startInit _ reject
 
 [Map Local]
-^https://res\.app\.coc\.10086\.cn/zmfs/blank\.png data-type=base64 data="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=" status-code=200 header="Content-Type: image/png|Cache-Control: no-cache"
+^https://res\.app\.coc\.10086\.cn/zmfs/(blank|clear)\.png data-type=base64 data="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=" status-code=200 header="Content-Type: image/png|Cache-Control: no-cache"
 ^https://res\.app\.coc\.10086\.cn/zmfs/blank\.html data-type=text data="" status-code=200 header="Content-Type: text/html; charset=utf-8"
 
 [Script]
-CMCC-Ad-Clean = type=http-response,pattern="^https://client\.app\.coc\.10086\.cn/biz-orange/(DN/init/getNavigation|DN/bottomNavigationService/getNavigationInfo|DN/homePage/getTopAreaList|DN/multipleInterfaces/aggregationData|DN/myPageNew/getMyPageNew|DN/mypage/getMyPageWaterFall|SHS/codeTable/getHomeCodeTableList|SHS/codeTable/getPointConfiqUration|DH/toast/august/getToast|DH/message_query/index/getLatestPushMsg|DH/msg/ph/unReadTotal|DN/searchWord/getSearchWordInfo)(\?|$)",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc-ad-clean.js?v=1.0.1
+CMCC-Ad-Clean = type=http-response,pattern="^https://client\.app\.coc\.10086\.cn/biz-orange/(DN/init/getNavigation|DN/bottomNavigationService/getNavigationInfo|DN/homePage/getTopAreaList|DN/multipleInterfaces/aggregationData|DN/myPageNew/getMyPageNew|DN/mypage/getMyPageWaterFall|SHS/codeTable/getHomeCodeTableList|SHS/codeTable/getPointConfiqUration|DH/toast/august/getToast|DH/message_query/index/getLatestPushMsg|DH/msg/ph/unReadTotal|DN/searchWord/getSearchWordInfo)(\?|$)",requires-body=true,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc-ad-clean.js?v=1.0.2
 
 [MITM]
 hostname = %APPEND% client.app.coc.10086.cn, res.app.coc.10086.cn
