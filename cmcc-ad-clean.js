@@ -214,18 +214,10 @@ function cmTabs(list) {
   var out = [], changed = false;
   for (var i = 0; i < list.length; i++) {
     var n = list[i], ic = String(n && n.iconType);
-    if (ic === "6" || ic === "7") { changed = true; continue; }
+    if (ic === "2" || ic === "4" || ic === "6" || ic === "7") { changed = true; continue; }
     if (ic === "3") {
       if (n.lingxiFlag !== "0" || n.lingxiPicture || n.lingxiPictureGlobal || n.bubble !== "0") changed = true;
       n.lingxiFlag = "0"; n.lingxiPicture = ""; n.lingxiPictureGlobal = "";
-      cmClearBubble(n);
-    } else if (ic === "2" || ic === "4") {
-      if (n.imgSelected !== CM_BLANK_IMG) changed = true;
-      n.navigationName = ""; n.navigationTitle = "";
-      n.imgSelected = CM_BLANK_IMG; n.imgUnSelected = CM_BLANK_IMG;
-      n.filePath = ""; n.mobileFileUrl = ""; n.uploadType = "";
-      n.navigationType = "1"; n.nativeFunc = ""; n.sdkType = "";
-      n.navigationUrl = CM_BLANK_URL; n.isSso = 0; n.ssoUrlAddr = ""; n.loginType = 0;
       cmClearBubble(n);
     } else {
       if (n.bubble !== "0" || n.bubbleShow !== "0") changed = true;
