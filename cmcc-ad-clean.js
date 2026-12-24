@@ -243,9 +243,93 @@ function cmParseArgs() {
 }
 var CM_CFG = cmParseArgs();
 
+function cmClearScalar(obj, key) {
+  var v = obj[key];
+  if (typeof v === "string" && v !== "" && v !== "0" && v !== "false") {
+    obj[key] = /(show|flag|is|type|status|state|num|count)/i.test(key) ? "0" : "";
+    return true;
+  }
+  if (typeof v === "number" && v !== 0) {
+    obj[key] = 0;
+    return true;
+  }
+  if (typeof v === "boolean" && v !== false) {
+    obj[key] = false;
+    return true;
+  }
+  return false;
+}
+
 function cmClearBubble(n) {
-  n.bubble = "0"; n.bubbleShow = "0";
-  n.bubbleText1 = ""; n.bubbleText2 = ""; n.bubbleText3 = ""; n.bubbleText4 = ""; n.bubbleText5 = "";
+  if (!n || typeof n !== "object") return false;
+  var changed = false;
+  var zeroFields = ["bubble", "bubbleShow", "isBubble", "showBubble", "redDot", "redPoint", "isRedDot", "showRedDot", "cornerIsShow", "cornerMarkShow", "isCorner", "badgeShow", "markShow", "labelShow"];
+  var emptyFields = ["bubbleText", "bubbleText1", "bubbleText2", "bubbleText3", "bubbleText4", "bubbleText5", "bubbleContent", "bubbleImg", "bubbleUrl", "cornerMark", "cornerMarkShowType", "cornerText", "vCornerMark", "badgeText", "tagText", "markText", "tipText", "angleMark", "markImg"];
+  for (var i = 0; i < zeroFields.length; i++) {
+    var zk = zeroFields[i];
+    if (zk in n && n[zk] !== "0" && n[zk] !== 0 && n[zk] !== false && n[zk] !== null) {
+      n[zk] = typeof n[zk] === "number" ? 0 : (typeof n[zk] === "boolean" ? false : "0");
+      changed = true;
+    }
+  }
+  for (var j = 0; j < emptyFields.length; j++) {
+    var ek = emptyFields[j];
+    if (ek in n && n[ek] !== "" && n[ek] !== null) {
+      n[ek] = "";
+      changed = true;
+    }
+  }
+  for (var k in n) {
+    if (!Object.prototype.hasOwnProperty.call(n, k)) continue;
+    var kl = k.toLowerCase();
+    if (kl === "imgselected" || kl === "imgunselected" || kl === "navigationname" || kl === "navigationtitle" || kl === "navigationurl" || kl === "navigationtype" || kl === "navigationid" || kl === "icontype" || kl === "nativefunc" || kl === "lingxiflag" || kl === "lingxipicture" || kl === "lingxipictureglobal") continue;
+    if (/(bubble|reddot|redpoint|corner|badge|anglemark)/i.test(k)) {
+      var v = n[k];
+      if (cmClearScalar(n, k)) {
+        changed = true;
+      } else if (Array.isArray(v) && v.length) {
+        n[k] = [];
+        changed = true;
+      } else if (v && typeof v === "object" && !Array.isArray(v)) {
+        for (var sk in v) {
+          if (Object.prototype.hasOwnProperty.call(v, sk) && cmClearScalar(v, sk)) changed = true;
+        }
+      }
+    }
+  }
+  return changed;
+}
+
+function cmCleanTopTab(tab) {
+  if (!tab || typeof tab !== "object") return false;
+  var changed = cmClearBubble(tab);
+  if ("labe" in tab && tab.labe) { tab.labe = null; changed = true; }
+  if ("labelState" in tab && String(tab.labelState) !== "1") { tab.labelState = "1"; changed = true; }
+  for (var k in tab) {
+    if (!Object.prototype.hasOwnProperty.call(tab, k)) continue;
+    var kl = k.toLowerCase();
+    if (kl === "tabid" || kl === "channelid" || kl === "tabname" || kl === "labelname" || kl === "labelstate" || kl === "labelid" || kl === "labelcode" || kl === "labeltype" || kl === "labelsort" || kl === "labelorder" || kl === "labelurl" || kl === "name" || kl === "title" || kl === "url" || kl === "jumpurl" || kl === "linkurl" || kl === "navigationurl" || kl === "sort" || kl === "order" || kl === "code" || kl === "type") continue;
+    var v = tab[k];
+    if (kl === "labe" || /(img|icon|gif|pic|logo|image|mark|badge|bubble|corner|promo|tag|tip|reddot|redpoint)/i.test(k)) {
+      if (typeof v === "string" && v !== "" && v !== "0") {
+        tab[k] = /(show|flag|is|state|status|type)/i.test(k) ? "0" : "";
+        changed = true;
+      } else if (typeof v === "boolean" && v !== false) {
+        tab[k] = false;
+        changed = true;
+      } else if (typeof v === "number" && v !== 0 && /(show|flag|is)/i.test(k)) {
+        tab[k] = 0;
+        changed = true;
+      } else if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length) {
+        tab[k] = {};
+        changed = true;
+      } else if (Array.isArray(v) && v.length) {
+        tab[k] = [];
+        changed = true;
+      }
+    }
+  }
+  return changed;
 }
 
 function cmShouldHideTopTab(tab) {
@@ -347,12 +431,7 @@ function cmTabs(list) {
         changed = true;
       }
     }
-    if (n.bubble !== "0" || n.bubbleShow !== "0") {
-      cmClearBubble(n);
-      changed = true;
-    } else {
-      cmClearBubble(n);
-    }
+    if (cmClearBubble(n)) changed = true;
   }
 
   if (changed) {
@@ -387,6 +466,9 @@ var CM_RULES = {
         return !cmShouldHideTopTab(tab);
       });
       if (b.labelList.topTabList.length !== origLen) c = true;
+      b.labelList.topTabList.forEach(function (tab) {
+        if (cmCleanTopTab(tab)) c = true;
+      });
     }
     return c;
   },
@@ -394,6 +476,20 @@ var CM_RULES = {
     if (!Array.isArray(b.configProvinceList)) return false;
     var c = false;
     for (var i = 0; i < b.configProvinceList.length; i++) if (cmTabs(b.configProvinceList[i].navigationList)) c = true;
+    return c;
+  },
+  "DN/titleBar/getIcon": function (b) {
+    if (!b || !Array.isArray(b.areaList)) return false;
+    var c = false;
+    b.areaList.forEach(function (area) {
+      if (!area || !Array.isArray(area.moduleList)) return;
+      area.moduleList.forEach(function (m) {
+        if (m && String(m.moduleId) === "title_icon" && Array.isArray(m.adverList) && m.adverList.length) {
+          m.adverList = [];
+          c = true;
+        }
+      });
+    });
     return c;
   },
   "DN/homePage/getTopAreaList": function (b) {
@@ -411,6 +507,7 @@ var CM_RULES = {
           var beforeLen = m.codeTableList.length;
           m.codeTableList = m.codeTableList.filter(function (tab) { return !cmShouldHideTopTab(tab); });
           if (m.codeTableList.length !== beforeLen) c = true;
+          m.codeTableList.forEach(function (tab) { if (cmCleanTopTab(tab)) c = true; });
         }
         if (m && m.moduleId === "XBZB01" && Array.isArray(m.adverList)) {
           m.adverList.forEach(function (ad) {
@@ -460,9 +557,14 @@ var CM_RULES = {
     return JSON.stringify(b) !== before;
   },
   "SHS/codeTable/getHomeCodeTableList": function (b) {
-    if (!Array.isArray(b)) return false;
+    var list = Array.isArray(b) ? b : (b && Array.isArray(b.codeTableList) ? b.codeTableList : (b && Array.isArray(b.topTabList) ? b.topTabList : (b && Array.isArray(b.list) ? b.list : null)));
+    if (!list) return false;
     var c = false;
-    b.forEach(function (i) { if (i && i.labe) { i.labe = null; i.labelState = "1"; c = true; } });
+    list.forEach(function (i) {
+      if (!i || typeof i !== "object") return;
+      if (i.labe) { i.labe = null; i.labelState = "1"; c = true; }
+      if (cmCleanTopTab(i)) c = true;
+    });
     return c;
   },
   "SHS/codeTable/getPointConfiqUration": function (b) {
