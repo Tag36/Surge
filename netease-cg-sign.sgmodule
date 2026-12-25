@@ -1,0 +1,12 @@
+#!name=网易云游戏签到
+#!desc=网易云游戏每日自动签到领取手游与端游免费时长（支持多账号，已适配 Surge）
+#!category=签到
+#!arguments=capture:true
+#!arguments-desc=capture: 抓包获取登录态开关（true 开启，false 禁用；抓完所有账号后可设为 false 关闭抓包）
+
+[Script]
+NetEase-CG-Sign-Task = type=cron,cronexp="45 8 * * *",wake-system=true,timeout=120,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/netease_cg_sign.js?v=1.0.0
+NetEase-CG-Capture = type=http-request,pattern="^https://n\.cg\.163\.com/api/v2/(users/@me|sign-today|sign-info-v2)(\?|$)",requires-body=false,timeout=20,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/netease_cg_sign.js?v=1.0.0,argument="capture={{{capture}}}"
+
+[MITM]
+hostname = %APPEND% n.cg.163.com
