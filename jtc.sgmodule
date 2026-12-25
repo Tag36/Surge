@@ -1,0 +1,12 @@
+#!name=捷停车签到
+#!desc=捷停车微信小程序每日签到、浏览找优惠与浏览车位优选（支持多账号，已适配 Surge）
+#!category=签到
+#!arguments=capture:true,doBrowse:true,videoMax:0
+#!arguments-desc=capture: 抓包获取登录态开关（true 开启，false 禁用；抓完所有账号后可设为 false）\ndoBrowse: 是否执行「浏览找优惠」与「浏览车位优选」（true 开启，false 关闭）\nvideoMax: 每日看视频次数上限（0=关闭；官方脚本提示有封号风险，建议保持 0）
+
+[Script]
+JTC-Sign-Task = type=cron,cronexp="32 8 * * *",wake-system=true,timeout=300,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/jtc.js?v=1.0.0,argument="doBrowse={{{doBrowse}}}&videoMax={{{videoMax}}}"
+JTC-Capture = type=http-response,pattern="^https?://www\.jslife\.com\.cn/wxhttp/",requires-body=true,max-size=-1,timeout=20,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/jtc.js?v=1.0.0,argument="capture={{{capture}}}"
+
+[MITM]
+hostname = %APPEND% www.jslife.com.cn
