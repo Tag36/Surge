@@ -1066,7 +1066,32 @@ async function cmccTask() {
     }
 }
 
+function cmccReadSharedSettings() {
+    try {
+        var raw = $prefs.valueForKey("CMCC_PURE_SETTINGS");
+        if (!raw) return null;
+        var obj = JSON.parse(raw);
+        return obj && typeof obj === "object" ? obj : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function cmccSignEnabled() {
+    var shared = cmccReadSharedSettings();
+    if (shared && "EnableSign" in shared) {
+        var v = shared.EnableSign;
+        return v === true || v === 1 || v === "1" || v === "true";
+    }
+    return true;
+}
+
 function cmccCaptureEnabled() {
+    var shared = cmccReadSharedSettings();
+    if (shared && "SignCapture" in shared) {
+        var sv = shared.SignCapture;
+        return sv === true || sv === 1 || sv === "1" || sv === "true";
+    }
     try {
         if (typeof $argument === "undefined" || $argument == null) return true;
         var val = "";
@@ -1079,6 +1104,7 @@ function cmccCaptureEnabled() {
             val = m ? decodeURIComponent(m[1]) : raw;
         }
         var s = String(val == null ? "" : val).trim().toLowerCase();
+        if (s.indexOf("{{{") >= 0) return true;
         if (s === "false" || s === "0" || s === "off" || s === "no") return false;
         return true;
     } catch (e) {
@@ -1100,11 +1126,16 @@ function cmccRewrite() {
 }
 
 if (typeof $request === "undefined" && typeof $response === "undefined") {
-    cmccTask().catch(function (err) {
-        var msg = cmccError(err);
-        cmccLog("任务失败：" + msg);
-        cmccNotifyRaw("签到异常", msg.slice(0, 160));
-    }).then(function () { $done(); }, function () { $done(); });
+    if (!cmccSignEnabled()) {
+        cmccLog("已在「净化设置」中关闭每日签到，本次跳过");
+        $done();
+    } else {
+        cmccTask().catch(function (err) {
+            var msg = cmccError(err);
+            cmccLog("任务失败：" + msg);
+            cmccNotifyRaw("签到异常", msg.slice(0, 160));
+        }).then(function () { $done(); }, function () { $done(); });
+    }
 } else {
     try { cmccRewrite(); } catch (e) { cmccLog("CK 捕获失败：" + cmccError(e)); }
     $done({});

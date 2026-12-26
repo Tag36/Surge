@@ -212,7 +212,11 @@ function cmMd5(str) {
   return out;
 }
 
+var CM_SIGN_STORE = "cmcc_sign_qx_v1";
 var CM_DEFAULTS = {
+  EnableAdClean: true,
+  EnableSign: true,
+  SignCapture: true,
   HideTopFamily: false,
   HideTopAge: false,
   HideTopPhone: false,
@@ -241,12 +245,20 @@ function cmStoreWrite(v, k) {
 
 function cmParseArgs() {
   var cfg = Object.assign({}, CM_DEFAULTS);
+  function setBool(k, rawVal) {
+    if (rawVal === undefined || rawVal === null) return;
+    var sv = String(rawVal).trim();
+    if (!sv || sv.indexOf("{{{") >= 0) return;
+    var target = k === "capture" ? "SignCapture" : k;
+    if (!(target in cfg)) return;
+    var low = sv.toLowerCase();
+    if (low === "true" || low === "1" || low === "yes") cfg[target] = true;
+    else if (low === "false" || low === "0" || low === "no") cfg[target] = false;
+  }
   try {
     if (typeof $argument !== "undefined" && $argument != null) {
       if (typeof $argument === "object") {
-        Object.keys(CM_DEFAULTS).forEach(function (k) {
-          if ($argument[k] !== undefined) cfg[k] = String($argument[k]).trim().toLowerCase() === "true" || $argument[k] === true || $argument[k] === 1 || $argument[k] === "1";
-        });
+        Object.keys($argument).forEach(function (k) { setBool(k, $argument[k]); });
       } else {
         String($argument).split("&").forEach(function (pair) {
           var eq = pair.indexOf("=");
@@ -254,11 +266,7 @@ function cmParseArgs() {
           var k = pair.slice(0, eq).trim();
           var v = pair.slice(eq + 1).trim();
           try { v = decodeURIComponent(v); } catch (e) {}
-          if (k in cfg && v && v.indexOf("{{{") < 0) {
-            var low = v.toLowerCase();
-            if (low === "true" || low === "1" || low === "yes") cfg[k] = true;
-            else if (low === "false" || low === "0" || low === "no") cfg[k] = false;
-          }
+          setBool(k, v);
         });
       }
     }
@@ -618,24 +626,30 @@ var CM_RULES = {
   },
   "DN/myPageNew/getMyPageNew": function (b) {
     if (!Array.isArray(b.areaList)) return false;
-    var svc = function (a) { return /我的服务/.test(String(a.areaName)); };
-    if (!b.areaList.some(svc)) return false;
     var before = JSON.stringify(b);
-    b.areaList = b.areaList.filter(function (a) { return svc(a) || String(a.areaName) === "标题栏服务入口"; });
-    if (Array.isArray(b.cubeList)) b.cubeList = b.cubeList.filter(svc);
-    b.areaList.filter(svc).forEach(function (a) { cmNoCorner(a, 0); });
-    (b.cubeList || []).forEach(function (a) { cmNoCorner(a, 0); });
+    if (CM_CFG.EnableAdClean) {
+      var svc = function (a) { return /我的服务/.test(String(a.areaName)); };
+      if (b.areaList.some(svc)) {
+        b.areaList = b.areaList.filter(function (a) { return svc(a) || String(a.areaName) === "标题栏服务入口"; });
+        if (Array.isArray(b.cubeList)) b.cubeList = b.cubeList.filter(svc);
+        b.areaList.filter(svc).forEach(function (a) { cmNoCorner(a, 0); });
+        (b.cubeList || []).forEach(function (a) { cmNoCorner(a, 0); });
+      }
+    }
     cmInjectSettingsEntry(b.cubeList);
     cmInjectSettingsEntry(b.areaList);
     return JSON.stringify(b) !== before;
   },
   "DH/MyPage/getFamilyCube": function (b) {
     if (!b || !Array.isArray(b.areaList)) return false;
-    var changed = cmInjectSettingsEntry(b.areaList);
-    b.areaList.forEach(function (a) {
-      if (a && (String(a.areaId) === "20260104006" || /我的服务/.test(String(a.areaName)))) cmNoCorner(a, 0);
-    });
-    return changed;
+    var before = JSON.stringify(b);
+    cmInjectSettingsEntry(b.areaList);
+    if (CM_CFG.EnableAdClean) {
+      b.areaList.forEach(function (a) {
+        if (a && (String(a.areaId) === "20260104006" || /我的服务/.test(String(a.areaName)))) cmNoCorner(a, 0);
+      });
+    }
+    return JSON.stringify(b) !== before;
   },
   "SHS/codeTable/getHomeCodeTableList": function (b) {
     var list = Array.isArray(b) ? b : (b && Array.isArray(b.codeTableList) ? b.codeTableList : (b && Array.isArray(b.topTabList) ? b.topTabList : (b && Array.isArray(b.list) ? b.list : null)));
@@ -757,6 +771,30 @@ function cmInjectSettingsEntry(areas) {
   return changed;
 }
 
+function cmReadSignSummary() {
+  var list = [];
+  try {
+    var raw = cmStoreRead(CM_SIGN_STORE);
+    if (!raw) return list;
+    var db = JSON.parse(raw);
+    if (!db || typeof db !== "object") return list;
+    if (db.version === 2 && db.accounts && typeof db.accounts === "object") {
+      var order = Array.isArray(db.order) ? db.order.filter(function (k) { return !!db.accounts[k]; }) : [];
+      Object.keys(db.accounts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+      order.forEach(function (k, idx) {
+        var st = db.accounts[k] || {};
+        var hasAuto = !!(st.tpl || st.appToken);
+        var hasH5 = !!(st.jwt || st.h5Token || st.h5Cookie);
+        var status = hasAuto && hasH5 ? "就绪（支持自动续期）" : (hasH5 ? "就绪（仅签到 CK）" : (hasAuto ? "已抓登录态，待进签到页" : "信息不完整"));
+        list.push({ label: "账号 " + (idx + 1), status: status });
+      });
+    } else if (db.tpl || db.appToken || db.jwt || db.h5Cookie || db.h5Token) {
+      list.push({ label: "账号 1", status: "就绪（旧版存储）" });
+    }
+  } catch (e) {}
+  return list;
+}
+
 function cmReply(status, contentType, body) {
   return {
     response: {
@@ -789,6 +827,14 @@ function cmReadRequestJson() {
 function cmHandleSettingsPage() {
   var url = String(($request && $request.url) || "");
   var GROUPS = [
+    {
+      title: "总开关与每日签到",
+      items: [
+        { k: "EnableAdClean", n: "开启去广告与界面净化", d: "关闭后暂停全部广告清理，但保留本设置入口方便重新开启" },
+        { k: "EnableSign", n: "开启每日自动签到", d: "每天定时执行签到与领奖任务，通知仅显示 账号 1 / 2" },
+        { k: "SignCapture", n: "开启签到 CK 抓包", d: "添加或刷新账号时开启，全部抓完后建议关闭" }
+      ]
+    },
     {
       title: "首页顶部栏（开启即隐藏对应标签）",
       items: [
@@ -846,29 +892,44 @@ function cmHandleSettingsPage() {
     return cmReply(200, "application/json; charset=utf-8", '{"ok":true}');
   }
 
+  if (/\/cmccpure\/clear_sign(?:\?|$)/.test(url)) {
+    cmStoreWrite("", CM_SIGN_STORE);
+    return cmReply(200, "application/json; charset=utf-8", '{"ok":true}');
+  }
+
   var cur = {};
   ALL_KEYS.forEach(function (k) { cur[k] = CM_CFG[k] ? 1 : 0; });
-  var data = JSON.stringify({ groups: GROUPS, cur: cur, saved: CM_HAS_SAVED }).replace(/</g, "\\u003c");
+  var accounts = cmReadSignSummary();
+  var data = JSON.stringify({ groups: GROUPS, cur: cur, saved: CM_HAS_SAVED, accounts: accounts }).replace(/</g, "\\u003c");
   var html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>净化设置</title><style>' +
-    ':root{--bg:#f2f2f7;--card:#fff;--fg:#1c1c1e;--sub:#8e8e93;--line:#e5e5ea;--acc:#007aff}' +
-    '@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#f2f2f7;--line:#38383a;--acc:#0a84ff}}' +
+    ':root{--bg:#f2f2f7;--card:#fff;--fg:#1c1c1e;--sub:#8e8e93;--line:#e5e5ea;--acc:#007aff;--danger:#ff3b30}' +
+    '@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#f2f2f7;--line:#38383a;--acc:#0a84ff;--danger:#ff453a}}' +
     '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--fg);font:16px -apple-system,"PingFang SC",sans-serif;padding:12px 16px calc(96px + env(safe-area-inset-bottom))}' +
     '.sec{font-size:13px;color:var(--sub);margin:16px 4px 6px}.card{background:var(--card);border-radius:12px;overflow:hidden}' +
     '.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}.row:first-child{border-top:0}' +
-    '.d{font-size:12px;color:var(--sub);margin-top:3px;line-height:1.4}.sw{position:relative;width:51px;height:31px;flex:none}.sw input{display:none}' +
+    '.d{font-size:12px;color:var(--sub);margin-top:3px;line-height:1.4}.val{font-size:13px;color:var(--sub);flex:none}' +
+    '.sw{position:relative;width:51px;height:31px;flex:none}.sw input{display:none}' +
     '.sw i{position:absolute;inset:0;border-radius:31px;background:var(--line);transition:background .15s}.sw i:after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .15s}' +
     '.sw input:checked+i{background:#34c759}.sw input:checked+i:after{transform:translateX(20px)}' +
+    '.danger-btn{width:100%;padding:12px 16px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--danger);font-size:15px;font-weight:500;text-align:center}' +
     '.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}' +
     '.bar button{flex:1;height:46px;border:0;border-radius:12px;font-size:16px;font-weight:600;white-space:nowrap}.save{background:var(--acc);color:#fff}.reset{background:var(--card);color:var(--fg)}' +
     '.note{font-size:12px;color:var(--sub);margin:10px 4px;line-height:1.5}#toast{position:fixed;left:50%;top:42%;transform:translateX(-50%);background:rgba(0,0,0,.82);color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;display:none;z-index:99}' +
     '</style></head><body><div class="note" id="src"></div><div id="app"></div>' +
-    '<div class="note">开屏广告、弹窗、悬浮窗、首页右上角活动、顶部推广贴纸、底栏红点及「我的」页精简始终保持开启。<br>保存后请完全划掉后台并重新打开中国移动 App 生效；此处保存的设置优先于 Surge 模块参数，点「恢复默认」将回到模块参数。</div>' +
+    '<div class="note">开启去广告时：开屏广告、弹窗、悬浮窗、首页右上角轮播活动、顶部推广贴纸、底栏红标及「我的」页精简自动生效。<br>界面修改保存后请划掉重开中国移动 App 生效；签到与抓包开关即时生效。此处配置优先于 Surge 模块参数，点「恢复默认」回到模块参数（不会清空签到账号）。</div>' +
     '<div class="bar"><button class="reset" id="reset">恢复默认</button><button class="save" id="save">保存</button></div><div id="toast"></div>' +
     '<script>var D=' + data + ';var V={};var CBS={};var KEYS=[];' +
     'var src=document.getElementById("src");src.textContent=D.saved?"当前生效：页面内保存的配置":"当前生效：Surge 模块默认参数";' +
-    'var app=document.getElementById("app");D.groups.forEach(function(g){var h=document.createElement("div");h.className="sec";h.textContent=g.title;app.appendChild(h);var c=document.createElement("div");c.className="card";' +
+    'var app=document.getElementById("app");' +
+    'function renderGroups(){D.groups.forEach(function(g,gi){var h=document.createElement("div");h.className="sec";h.textContent=g.title;app.appendChild(h);var c=document.createElement("div");c.className="card";' +
     'g.items.forEach(function(it){KEYS.push(it.k);V[it.k]=D.cur[it.k]?1:0;var r=document.createElement("div");r.className="row";var t=document.createElement("div");t.textContent=it.n;if(it.d){var s=document.createElement("div");s.className="d";s.textContent=it.d;t.appendChild(s)}r.appendChild(t);' +
-    'var l=document.createElement("label");l.className="sw";var cb=document.createElement("input");cb.type="checkbox";cb.checked=!!V[it.k];CBS[it.k]=cb;cb.onchange=function(){V[it.k]=cb.checked?1:0};l.appendChild(cb);l.appendChild(document.createElement("i"));r.appendChild(l);c.appendChild(r)});app.appendChild(c)});' +
+    'var l=document.createElement("label");l.className="sw";var cb=document.createElement("input");cb.type="checkbox";cb.checked=!!V[it.k];CBS[it.k]=cb;cb.onchange=function(){V[it.k]=cb.checked?1:0};l.appendChild(cb);l.appendChild(document.createElement("i"));r.appendChild(l);c.appendChild(r)});app.appendChild(c);' +
+    'if(gi===0){var ah=document.createElement("div");ah.className="sec";ah.textContent="已保存签到账号（共 "+D.accounts.length+" 个）";app.appendChild(ah);var ac=document.createElement("div");ac.className="card";ac.id="accCard";' +
+    'if(!D.accounts.length){var er=document.createElement("div");er.className="row";er.innerHTML="<div>暂无已保存账号<div class=\\"d\\">打开上方「开启签到 CK 抓包」，再进一次签到页即可自动捕获</div></div>";ac.appendChild(er)}' +
+    'else{D.accounts.forEach(function(a){var ar=document.createElement("div");ar.className="row";var l=document.createElement("div");l.textContent=a.label;var rv=document.createElement("div");rv.className="val";rv.textContent=a.status;ar.appendChild(l);ar.appendChild(rv);ac.appendChild(ar)});' +
+    'var clr=document.createElement("button");clr.className="danger-btn";clr.textContent="清空已保存签到账号";var ca=0;clr.onclick=function(){if(!ca){ca=1;clr.textContent="再点一次确认清空";setTimeout(function(){ca=0;clr.textContent="清空已保存签到账号"},2500);return}' +
+    'fetch("/cmccpure/clear_sign?_t="+Date.now()).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){toast("已清空签到账号");setTimeout(function(){location.replace("/cmccpure/settings?_t="+Date.now())},700)}else{toast("清空失败")}}).catch(function(){toast("清空失败")})};ac.appendChild(clr)}app.appendChild(ac)}})}' +
+    'renderGroups();' +
     'function toast(m){var t=document.getElementById("toast");t.textContent=m;t.style.display="block";setTimeout(function(){t.style.display="none"},1800)}' +
     'document.getElementById("save").onclick=function(){KEYS.forEach(function(k){if(CBS[k])V[k]=CBS[k].checked?1:0});var qs=KEYS.map(function(k){return encodeURIComponent(k)+"="+(V[k]?1:0)}).join("&")+"&_t="+Date.now();' +
     'fetch("/cmccpure/save?"+qs,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(V)}).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){src.textContent="当前生效：页面内保存的配置";toast("已保存，划掉重开中国移动生效")}else{toast("保存失败")}}).catch(function(){toast("保存失败：请检查 Surge MITM 与脚本")})};' +
@@ -888,8 +949,10 @@ function cmMain() {
   }
   if (typeof $response === "undefined" || !$response) return null;
   var m = /\/biz-orange\/([^?#]+)/.exec($request.url);
-  var rule = m && CM_RULES[m[1]];
-  var empty = m && m[1] === "DN/mypage/getMyPageWaterFall";
+  var path = m && m[1];
+  if (!CM_CFG.EnableAdClean && path !== "DN/myPageNew/getMyPageNew" && path !== "DH/MyPage/getFamilyCube") return null;
+  var rule = path && CM_RULES[path];
+  var empty = CM_CFG.EnableAdClean && path === "DN/mypage/getMyPageWaterFall";
   if (!rule && !empty) return null;
   var rh = $response.headers || {}, qh = $request.headers || {};
   var penKey = cmHeader(rh, "x-pen");
