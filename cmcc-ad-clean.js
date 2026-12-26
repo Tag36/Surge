@@ -21,6 +21,8 @@ var CM_KEYS = {
 var CM_SETTINGS_KEY = "CMCC_PURE_SETTINGS";
 var CM_SETTINGS_URL = "https://h.app.coc.10086.cn/cmccpure/settings";
 var CM_ICON_URL = "https://h.app.coc.10086.cn/cmccpure/icon.png";
+var CM_COMM_SEL_URL = "https://h.app.coc.10086.cn/cmccpure/comm_sel.png";
+var CM_COMM_UNSEL_URL = "https://h.app.coc.10086.cn/cmccpure/comm_unsel.png";
 
 function cmHex(s) {
   var o = new Uint8Array(s.length / 2);
@@ -476,7 +478,7 @@ function cmTabs(list) {
     }
   }
 
-  // 2. 处理灵犀/AI 图标字段与红点气泡（不破坏正常槽位）
+  // 2. 处理灵犀/AI 图标字段、通信底栏自带红标图与红点气泡（不破坏正常槽位）
   for (var j = 0; j < working.length; j++) {
     var n = working[j];
     if (!n) continue;
@@ -487,6 +489,11 @@ function cmTabs(list) {
         n.lingxiPictureGlobal = "";
         changed = true;
       }
+    }
+    var title = cmBottomTitle(n);
+    if (title === "通信" || title === "通话") {
+      if (n.imgSelected !== CM_COMM_SEL_URL) { n.imgSelected = CM_COMM_SEL_URL; changed = true; }
+      if (n.imgUnSelected !== CM_COMM_UNSEL_URL) { n.imgUnSelected = CM_COMM_UNSEL_URL; changed = true; }
     }
     if (cmClearBubble(n)) changed = true;
   }
@@ -559,6 +566,13 @@ var CM_RULES = {
     if (!keep.length) return false;
     var c = keep.length !== b.areaList.length || b.lastPage !== true;
     keep.forEach(function (area) {
+      if (Array.isArray(area.moduleList)) {
+        var modLen = area.moduleList.length;
+        area.moduleList = area.moduleList.filter(function (m) {
+          return !(m && /^XBYYW/i.test(String(m.moduleId || "")));
+        });
+        if (area.moduleList.length !== modLen) c = true;
+      }
       (area.moduleList || []).forEach(function (m) {
         if (m && m.moduleId === "XBTB01" && Array.isArray(m.codeTableList)) {
           var beforeLen = m.codeTableList.length;
