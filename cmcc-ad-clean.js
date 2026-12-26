@@ -830,16 +830,16 @@ function cmHandleSettingsPage() {
     {
       title: "总开关与每日签到",
       items: [
-        { k: "EnableAdClean", n: "开启去广告与界面净化", d: "关闭后暂停全部广告清理，但保留本设置入口方便重新开启" },
-        { k: "EnableSign", n: "开启每日自动签到", d: "每天定时执行签到与领奖任务，通知仅显示 账号 1 / 2" },
-        { k: "SignCapture", n: "开启签到 CK 抓包", d: "添加或刷新账号时开启，全部抓完后建议关闭" }
+        { k: "EnableAdClean", n: "开启去广告与界面净化" },
+        { k: "EnableSign", n: "开启每日自动签到" },
+        { k: "SignCapture", n: "开启签到 CK 抓包" }
       ]
     },
     {
-      title: "首页顶部栏（开启即隐藏对应标签）",
+      title: "首页顶部栏",
       items: [
         { k: "HideTopFamily", n: "隐藏「爱家」" },
-        { k: "HideTopAge", n: "隐藏「网龄」", d: "保留时自动去除红色「领流量」推广贴纸" },
+        { k: "HideTopAge", n: "隐藏「网龄」" },
         { k: "HideTopPhone", n: "隐藏「手机」" },
         { k: "HideTopNearby", n: "隐藏「附近厅」" },
         { k: "HideTopAI", n: "隐藏「AI 尝鲜」" },
@@ -849,8 +849,8 @@ function cmHandleSettingsPage() {
     {
       title: "底部导航栏",
       items: [
-        { k: "HideBottomAI", n: "隐藏底部 AI / 灵犀入口", d: "关闭后恢复底栏灵犀入口（保留安全槽位不闪退）" },
-        { k: "HideBottomVideo", n: "隐藏底栏「视频 / 探索 / 娱乐」", d: "仅在删后不破坏底栏槽位连续性时生效" }
+        { k: "HideBottomAI", n: "隐藏底部 AI / 灵犀入口" },
+        { k: "HideBottomVideo", n: "隐藏底栏「视频 / 探索 / 娱乐」" }
       ]
     }
   ];
@@ -900,39 +900,37 @@ function cmHandleSettingsPage() {
   var cur = {};
   ALL_KEYS.forEach(function (k) { cur[k] = CM_CFG[k] ? 1 : 0; });
   var accounts = cmReadSignSummary();
-  var data = JSON.stringify({ groups: GROUPS, cur: cur, saved: CM_HAS_SAVED, accounts: accounts }).replace(/</g, "\\u003c");
+  var data = JSON.stringify({ groups: GROUPS, cur: cur, accounts: accounts }).replace(/</g, "\\u003c");
   var html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>净化设置</title><style>' +
     ':root{--bg:#f2f2f7;--card:#fff;--fg:#1c1c1e;--sub:#8e8e93;--line:#e5e5ea;--acc:#007aff;--danger:#ff3b30}' +
     '@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#f2f2f7;--line:#38383a;--acc:#0a84ff;--danger:#ff453a}}' +
-    '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--fg);font:16px -apple-system,"PingFang SC",sans-serif;padding:12px 16px calc(96px + env(safe-area-inset-bottom))}' +
+    '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--fg);font:16px -apple-system,"PingFang SC",sans-serif;padding:4px 16px calc(92px + env(safe-area-inset-bottom))}' +
     '.sec{font-size:13px;color:var(--sub);margin:16px 4px 6px}.card{background:var(--card);border-radius:12px;overflow:hidden}' +
     '.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}.row:first-child{border-top:0}' +
-    '.d{font-size:12px;color:var(--sub);margin-top:3px;line-height:1.4}.val{font-size:13px;color:var(--sub);flex:none}' +
+    '.val{font-size:13px;color:var(--sub);flex:none}' +
     '.sw{position:relative;width:51px;height:31px;flex:none}.sw input{display:none}' +
     '.sw i{position:absolute;inset:0;border-radius:31px;background:var(--line);transition:background .15s}.sw i:after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .15s}' +
     '.sw input:checked+i{background:#34c759}.sw input:checked+i:after{transform:translateX(20px)}' +
     '.danger-btn{width:100%;padding:12px 16px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--danger);font-size:15px;font-weight:500;text-align:center}' +
     '.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}' +
     '.bar button{flex:1;height:46px;border:0;border-radius:12px;font-size:16px;font-weight:600;white-space:nowrap}.save{background:var(--acc);color:#fff}.reset{background:var(--card);color:var(--fg)}' +
-    '.note{font-size:12px;color:var(--sub);margin:10px 4px;line-height:1.5}#toast{position:fixed;left:50%;top:42%;transform:translateX(-50%);background:rgba(0,0,0,.82);color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;display:none;z-index:99}' +
-    '</style></head><body><div class="note" id="src"></div><div id="app"></div>' +
-    '<div class="note">开启去广告时：开屏广告、弹窗、悬浮窗、首页右上角轮播活动、顶部推广贴纸、底栏红标及「我的」页精简自动生效。<br>界面修改保存后请划掉重开中国移动 App 生效；签到与抓包开关即时生效。此处配置优先于 Surge 模块参数，点「恢复默认」回到模块参数（不会清空签到账号）。</div>' +
+    '#toast{position:fixed;left:50%;top:42%;transform:translateX(-50%);background:rgba(0,0,0,.82);color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;display:none;z-index:99}' +
+    '</style></head><body><div id="app"></div>' +
     '<div class="bar"><button class="reset" id="reset">恢复默认</button><button class="save" id="save">保存</button></div><div id="toast"></div>' +
     '<script>var D=' + data + ';var V={};var CBS={};var KEYS=[];' +
-    'var src=document.getElementById("src");src.textContent=D.saved?"当前生效：页面内保存的配置":"当前生效：Surge 模块默认参数";' +
     'var app=document.getElementById("app");' +
     'function renderGroups(){D.groups.forEach(function(g,gi){var h=document.createElement("div");h.className="sec";h.textContent=g.title;app.appendChild(h);var c=document.createElement("div");c.className="card";' +
-    'g.items.forEach(function(it){KEYS.push(it.k);V[it.k]=D.cur[it.k]?1:0;var r=document.createElement("div");r.className="row";var t=document.createElement("div");t.textContent=it.n;if(it.d){var s=document.createElement("div");s.className="d";s.textContent=it.d;t.appendChild(s)}r.appendChild(t);' +
+    'g.items.forEach(function(it){KEYS.push(it.k);V[it.k]=D.cur[it.k]?1:0;var r=document.createElement("div");r.className="row";var t=document.createElement("div");t.textContent=it.n;r.appendChild(t);' +
     'var l=document.createElement("label");l.className="sw";var cb=document.createElement("input");cb.type="checkbox";cb.checked=!!V[it.k];CBS[it.k]=cb;cb.onchange=function(){V[it.k]=cb.checked?1:0};l.appendChild(cb);l.appendChild(document.createElement("i"));r.appendChild(l);c.appendChild(r)});app.appendChild(c);' +
     'if(gi===0){var ah=document.createElement("div");ah.className="sec";ah.textContent="已保存签到账号（共 "+D.accounts.length+" 个）";app.appendChild(ah);var ac=document.createElement("div");ac.className="card";ac.id="accCard";' +
-    'if(!D.accounts.length){var er=document.createElement("div");er.className="row";er.innerHTML="<div>暂无已保存账号<div class=\\"d\\">打开上方「开启签到 CK 抓包」，再进一次签到页即可自动捕获</div></div>";ac.appendChild(er)}' +
+    'if(!D.accounts.length){var er=document.createElement("div");er.className="row";var et=document.createElement("div");et.textContent="暂无已保存账号";er.appendChild(et);ac.appendChild(er)}' +
     'else{D.accounts.forEach(function(a){var ar=document.createElement("div");ar.className="row";var l=document.createElement("div");l.textContent=a.label;var rv=document.createElement("div");rv.className="val";rv.textContent=a.status;ar.appendChild(l);ar.appendChild(rv);ac.appendChild(ar)});' +
     'var clr=document.createElement("button");clr.className="danger-btn";clr.textContent="清空已保存签到账号";var ca=0;clr.onclick=function(){if(!ca){ca=1;clr.textContent="再点一次确认清空";setTimeout(function(){ca=0;clr.textContent="清空已保存签到账号"},2500);return}' +
     'fetch("/cmccpure/clear_sign?_t="+Date.now()).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){toast("已清空签到账号");setTimeout(function(){location.replace("/cmccpure/settings?_t="+Date.now())},700)}else{toast("清空失败")}}).catch(function(){toast("清空失败")})};ac.appendChild(clr)}app.appendChild(ac)}})}' +
     'renderGroups();' +
     'function toast(m){var t=document.getElementById("toast");t.textContent=m;t.style.display="block";setTimeout(function(){t.style.display="none"},1800)}' +
     'document.getElementById("save").onclick=function(){KEYS.forEach(function(k){if(CBS[k])V[k]=CBS[k].checked?1:0});var qs=KEYS.map(function(k){return encodeURIComponent(k)+"="+(V[k]?1:0)}).join("&")+"&_t="+Date.now();' +
-    'fetch("/cmccpure/save?"+qs,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(V)}).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){src.textContent="当前生效：页面内保存的配置";toast("已保存，划掉重开中国移动生效")}else{toast("保存失败")}}).catch(function(){toast("保存失败：请检查 Surge MITM 与脚本")})};' +
+    'fetch("/cmccpure/save?"+qs,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(V)}).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){toast("已保存，划掉重开中国移动生效")}else{toast("保存失败")}}).catch(function(){toast("保存失败：请检查 Surge MITM 与脚本")})};' +
     'var armed=0;document.getElementById("reset").onclick=function(){var b=this;if(!armed){armed=1;b.textContent="再点一次确认";setTimeout(function(){armed=0;b.textContent="恢复默认"},2500);return}' +
     'fetch("/cmccpure/reset?_t="+Date.now()).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){toast("已恢复默认，重开生效");setTimeout(function(){location.replace("/cmccpure/settings?_t="+Date.now())},700)}else{toast("恢复默认失败")}}).catch(function(){toast("恢复默认失败")})};' +
     '</script></body></html>';
