@@ -13,9 +13,14 @@
 hostname = client.app.coc.10086.cn, res.app.coc.10086.cn
 */
 
-var CM_KEYS = { "14": ["52595630684356316c5632354b59564a", "566a465351315a74566b517852546c51"], "2": ["47533756656c6b4a6c35495431757751", "39373931303237333431373131383139"] };
-var CM_BLANK_IMG = "https://res.app.coc.10086.cn/zmfs/clear.png";
-var CM_BLANK_URL = "https://res.app.coc.10086.cn/zmfs/blank.html";
+var CM_KEYS = {
+  "14": ["52595630684356316c5632354b59564a", "566a465351315a74566b517852546c51"],
+  "2": ["47533756656c6b4a6c35495431757751", "39373931303237333431373131383139"],
+  "1": ["555669633036747058674d4e6941706d", "39373931303237333431373131383139"]
+};
+var CM_SETTINGS_KEY = "CMCC_PURE_SETTINGS";
+var CM_SETTINGS_URL = "https://h.app.coc.10086.cn/cmccpure/settings";
+var CM_ICON_URL = "https://h.app.coc.10086.cn/cmccpure/icon.png";
 
 function cmHex(s) {
   var o = new Uint8Array(s.length / 2);
@@ -216,32 +221,71 @@ var CM_DEFAULTS = {
   HideBottomVideo: false
 };
 
+function cmStoreRead(k) {
+  try {
+    if (typeof $persistentStore !== "undefined") return $persistentStore.read(k) || "";
+    if (typeof $prefs !== "undefined") return $prefs.valueForKey(k) || "";
+  } catch (e) {}
+  return "";
+}
+function cmStoreWrite(v, k) {
+  try {
+    var val = v === null || v === undefined ? "" : String(v);
+    if (typeof $persistentStore !== "undefined") return $persistentStore.write(val, k);
+    if (typeof $prefs !== "undefined") return $prefs.setValueForKey(val, k);
+  } catch (e) {}
+  return false;
+}
+
 function cmParseArgs() {
   var cfg = Object.assign({}, CM_DEFAULTS);
   try {
-    if (typeof $argument === "undefined" || $argument == null) return cfg;
-    if (typeof $argument === "object") {
-      Object.keys(CM_DEFAULTS).forEach(function (k) {
-        if ($argument[k] !== undefined) cfg[k] = String($argument[k]).trim().toLowerCase() === "true";
-      });
-      return cfg;
-    }
-    String($argument).split("&").forEach(function (pair) {
-      var eq = pair.indexOf("=");
-      if (eq <= 0) return;
-      var k = pair.slice(0, eq).trim();
-      var v = pair.slice(eq + 1).trim();
-      try { v = decodeURIComponent(v); } catch (e) {}
-      if (k in cfg && v && v.indexOf("{{{") < 0) {
-        var low = v.toLowerCase();
-        if (low === "true" || low === "1" || low === "yes") cfg[k] = true;
-        else if (low === "false" || low === "0" || low === "no") cfg[k] = false;
+    if (typeof $argument !== "undefined" && $argument != null) {
+      if (typeof $argument === "object") {
+        Object.keys(CM_DEFAULTS).forEach(function (k) {
+          if ($argument[k] !== undefined) cfg[k] = String($argument[k]).trim().toLowerCase() === "true" || $argument[k] === true || $argument[k] === 1 || $argument[k] === "1";
+        });
+      } else {
+        String($argument).split("&").forEach(function (pair) {
+          var eq = pair.indexOf("=");
+          if (eq <= 0) return;
+          var k = pair.slice(0, eq).trim();
+          var v = pair.slice(eq + 1).trim();
+          try { v = decodeURIComponent(v); } catch (e) {}
+          if (k in cfg && v && v.indexOf("{{{") < 0) {
+            var low = v.toLowerCase();
+            if (low === "true" || low === "1" || low === "yes") cfg[k] = true;
+            else if (low === "false" || low === "0" || low === "no") cfg[k] = false;
+          }
+        });
       }
-    });
+    }
   } catch (e) {}
   return cfg;
 }
-var CM_CFG = cmParseArgs();
+
+var CM_ARG_CFG = cmParseArgs();
+var CM_HAS_SAVED = false;
+var CM_CFG = (function () {
+  var cfg = Object.assign({}, CM_ARG_CFG);
+  try {
+    var raw = cmStoreRead(CM_SETTINGS_KEY);
+    if (raw) {
+      var saved = JSON.parse(raw);
+      if (saved && typeof saved === "object") {
+        var applied = false;
+        Object.keys(CM_DEFAULTS).forEach(function (k) {
+          if (k in saved) {
+            cfg[k] = saved[k] === true || saved[k] === 1 || saved[k] === "1" || saved[k] === "true";
+            applied = true;
+          }
+        });
+        if (applied) CM_HAS_SAVED = true;
+      }
+    }
+  } catch (e) {}
+  return cfg;
+})();
 
 function cmClearScalar(obj, key) {
   var v = obj[key];
@@ -308,7 +352,7 @@ function cmCleanTopTab(tab) {
   for (var k in tab) {
     if (!Object.prototype.hasOwnProperty.call(tab, k)) continue;
     var kl = k.toLowerCase();
-    if (kl === "tabid" || kl === "channelid" || kl === "tabname" || kl === "labelname" || kl === "labelstate" || kl === "labelid" || kl === "labelcode" || kl === "labeltype" || kl === "labelsort" || kl === "labelorder" || kl === "labelurl" || kl === "name" || kl === "title" || kl === "url" || kl === "jumpurl" || kl === "linkurl" || kl === "navigationurl" || kl === "sort" || kl === "order" || kl === "code" || kl === "type") continue;
+    if (kl === "tabid" || kl === "channelid" || kl === "tabname" || kl === "wordtitle" || kl === "topbackgroundurl" || kl === "labelname" || kl === "labelstate" || kl === "labelid" || kl === "labelcode" || kl === "labeltype" || kl === "labelsort" || kl === "labelorder" || kl === "labelurl" || kl === "name" || kl === "title" || kl === "url" || kl === "jumpurl" || kl === "linkurl" || kl === "navigationurl" || kl === "sort" || kl === "order" || kl === "code" || kl === "type" || kl === "tabmodulelist") continue;
     var v = tab[k];
     if (kl === "labe" || /(img|icon|gif|pic|logo|image|mark|badge|bubble|corner|promo|tag|tip|reddot|redpoint)/i.test(k)) {
       if (typeof v === "string" && v !== "" && v !== "0") {
@@ -329,6 +373,19 @@ function cmCleanTopTab(tab) {
       }
     }
   }
+  if (Array.isArray(tab.tabModuleList)) {
+    tab.tabModuleList.forEach(function (tm) {
+      if (!tm || !Array.isArray(tm.tabModuleAdVerList)) return;
+      tm.tabModuleAdVerList.forEach(function (ad) {
+        if (!ad || typeof ad !== "object") return;
+        if (ad.secondaryPic) { ad.secondaryPic = ""; changed = true; }
+        if (ad.imageUrl1) { ad.imageUrl1 = ""; changed = true; }
+        if (ad.imageUrl) { ad.imageUrl = ""; changed = true; }
+        if (ad.adverLabel && String(ad.adverLabel) !== "0") { ad.adverLabel = "0"; changed = true; }
+        if (cmClearBubble(ad)) changed = true;
+      });
+    });
+  }
   return changed;
 }
 
@@ -336,13 +393,13 @@ function cmShouldHideTopTab(tab) {
   if (!tab || typeof tab !== "object") return false;
   var channelId = String(tab.channelId || "");
   var tabId = String(tab.tabId || "");
-  var name = String(tab.tabName || tab.labelName || tab.name || tab.title || "");
+  var name = String(tab.wordTitle || tab.tabName || tab.labelName || tab.name || tab.title || "");
   if (channelId === "P00000063396" || tabId === "1" || name === "爱家") return !!CM_CFG.HideTopFamily;
   if (channelId === "P00000063397" || tabId === "2" || name === "网龄") return !!CM_CFG.HideTopAge;
   if (channelId === "P00000090722" || tabId === "3" || name === "手机") return !!CM_CFG.HideTopPhone;
   if (channelId === "P00000090723" || tabId === "4" || name === "附近厅") return !!CM_CFG.HideTopNearby;
   if (channelId === "P00000091555" || channelId === "P00000091557" || tabId === "5" || /^AI/i.test(name)) return !!CM_CFG.HideTopAI;
-  if (channelId === "P00000091556" || tabId === "6" || name === "政企") return !!CM_CFG.HideTopEnterprise;
+  if (channelId === "P00000091556" || tabId === "6" || name === "政企" || name === "新政企") return !!CM_CFG.HideTopEnterprise;
   return false;
 }
 
@@ -554,7 +611,17 @@ var CM_RULES = {
     if (Array.isArray(b.cubeList)) b.cubeList = b.cubeList.filter(svc);
     b.areaList.filter(svc).forEach(function (a) { cmNoCorner(a, 0); });
     (b.cubeList || []).forEach(function (a) { cmNoCorner(a, 0); });
+    cmInjectSettingsEntry(b.cubeList);
+    cmInjectSettingsEntry(b.areaList);
     return JSON.stringify(b) !== before;
+  },
+  "DH/MyPage/getFamilyCube": function (b) {
+    if (!b || !Array.isArray(b.areaList)) return false;
+    var changed = cmInjectSettingsEntry(b.areaList);
+    b.areaList.forEach(function (a) {
+      if (a && (String(a.areaId) === "20260104006" || /我的服务/.test(String(a.areaName)))) cmNoCorner(a, 0);
+    });
+    return changed;
   },
   "SHS/codeTable/getHomeCodeTableList": function (b) {
     var list = Array.isArray(b) ? b : (b && Array.isArray(b.codeTableList) ? b.codeTableList : (b && Array.isArray(b.topTabList) ? b.topTabList : (b && Array.isArray(b.list) ? b.list : null)));
@@ -600,22 +667,233 @@ var CM_RULES = {
   }
 };
 
+function cmInjectSettingsEntry(areas) {
+  if (!Array.isArray(areas)) return false;
+  var changed = false;
+  areas.forEach(function (area) {
+    if (!area || !Array.isArray(area.moduleList)) return;
+    if (String(area.areaId || "") !== "20260104006" && !/我的服务/.test(String(area.areaName || ""))) return;
+    var mod = null;
+    for (var i = 0; i < area.moduleList.length; i++) {
+      var m = area.moduleList[i];
+      if (m && String(m.moduleId || "") === "msiconmd" && Array.isArray(m.adverList) && m.adverList.length) {
+        mod = m;
+        break;
+      }
+    }
+    if (!mod) return;
+    if (mod.adverList.some(function (x) { return x && String(x.markId) === "cmccpure_settings_entry"; })) return;
+
+    var ref = null;
+    for (var j = 0; j < mod.adverList.length; j++) {
+      var cand = mod.adverList[j];
+      if (cand && String(cand.actionType) === "1" && /^https:\/\/h\.app\.coc\.10086\.cn\//.test(String(cand.linkUrl || ""))) {
+        ref = cand;
+        break;
+      }
+    }
+    if (!ref) {
+      for (var k = 0; k < mod.adverList.length; k++) {
+        var c2 = mod.adverList[k];
+        if (c2 && String(c2.actionType) === "1" && /^https:\/\//.test(String(c2.linkUrl || "")) && String(c2.linkUrl || "").indexOf("chinamobileapp") < 0) {
+          ref = c2;
+          break;
+        }
+      }
+    }
+    var item = ref ? JSON.parse(JSON.stringify(ref)) : {
+      advBusiType: "627",
+      planType: "1",
+      operationCode: "19916",
+      marketionType: "10",
+      source: "qqd",
+      isShare: "0",
+      contactDown: "0",
+      creatorType: "0",
+      isFlowSlice: 0,
+      terminalIntelligence: "0",
+      operationType: "19",
+      isFttr: "0"
+    };
+    item.markId = "cmccpure_settings_entry";
+    item.channelId = "P00000999999";
+    item.actionType = "1";
+    item.linkUrl = CM_SETTINGS_URL;
+    if ("actionUrl" in item) item.actionUrl = CM_SETTINGS_URL;
+    if ("iconCode" in item) item.iconCode = CM_SETTINGS_URL;
+    item.imageUrl = CM_ICON_URL;
+    item.markTitle = "净化设置";
+    item.vSubject1 = "净化设置";
+    item.mainHeading = "净化设置";
+    item.cornerIsShow = "2";
+    item.cornerMarkType = "0";
+    item.cornerMarkShow = "";
+    item.cornerMarkShowType = "";
+    item.cornerMark = "";
+
+    var pos = Math.min(7, mod.adverList.length);
+    mod.adverList.splice(pos, 0, item);
+    for (var p = 0; p < mod.adverList.length; p++) {
+      if (mod.adverList[p] && typeof mod.adverList[p] === "object") {
+        mod.adverList[p].adverLocation = (p + 1 < 10 ? "0" : "") + String(p + 1);
+      }
+    }
+    changed = true;
+  });
+  return changed;
+}
+
+function cmReply(status, contentType, body) {
+  return {
+    response: {
+      status: status,
+      headers: {
+        "Content-Type": contentType,
+        "Cache-Control": "no-store, no-cache, must-revalidate"
+      },
+      body: body
+    }
+  };
+}
+
+function cmReadRequestJson() {
+  if (typeof $request === "undefined" || !$request) return null;
+  var raw = typeof $request.body === "string" ? $request.body : "";
+  if (!raw && $request.bodyBytes) {
+    try {
+      var u8 = $request.bodyBytes instanceof Uint8Array ? $request.bodyBytes : new Uint8Array($request.bodyBytes);
+      raw = cmUtf8Dec(u8);
+    } catch (e) { raw = ""; }
+  }
+  if (!raw) return null;
+  try {
+    var o = JSON.parse(raw);
+    return o && typeof o === "object" ? o : null;
+  } catch (e) { return null; }
+}
+
+function cmHandleSettingsPage() {
+  var url = String(($request && $request.url) || "");
+  var GROUPS = [
+    {
+      title: "首页顶部栏（开启即隐藏对应标签）",
+      items: [
+        { k: "HideTopFamily", n: "隐藏「爱家」" },
+        { k: "HideTopAge", n: "隐藏「网龄」", d: "保留时自动去除红色「领流量」推广贴纸" },
+        { k: "HideTopPhone", n: "隐藏「手机」" },
+        { k: "HideTopNearby", n: "隐藏「附近厅」" },
+        { k: "HideTopAI", n: "隐藏「AI 尝鲜」" },
+        { k: "HideTopEnterprise", n: "隐藏「政企」" }
+      ]
+    },
+    {
+      title: "底部导航栏",
+      items: [
+        { k: "HideBottomAI", n: "隐藏底部 AI / 灵犀入口", d: "关闭后恢复底栏灵犀入口（保留安全槽位不闪退）" },
+        { k: "HideBottomVideo", n: "隐藏底栏「视频 / 探索 / 娱乐」", d: "仅在删后不破坏底栏槽位连续性时生效" }
+      ]
+    }
+  ];
+  var ALL_KEYS = Object.keys(CM_DEFAULTS);
+
+  if (/\/cmccpure\/save(?:\?|$)/.test(url)) {
+    var inc = cmReadRequestJson() || {};
+    var qIdx = url.indexOf("?");
+    if (qIdx >= 0) {
+      url.slice(qIdx + 1).split("&").forEach(function (pair) {
+        var eq = pair.indexOf("=");
+        if (eq <= 0) return;
+        var k = pair.slice(0, eq), v = pair.slice(eq + 1);
+        try { k = decodeURIComponent(k); v = decodeURIComponent(v); } catch (e) {}
+        if (k && v !== "") inc[k] = (v === "1" || v === "true") ? 1 : 0;
+      });
+    }
+    var clean = {};
+    var hasAny = false;
+    ALL_KEYS.forEach(function (k) {
+      if (k in inc) {
+        clean[k] = (inc[k] === true || inc[k] === 1 || inc[k] === "1" || inc[k] === "true") ? 1 : 0;
+        hasAny = true;
+      }
+    });
+    if (!hasAny) return cmReply(400, "application/json; charset=utf-8", '{"ok":false}');
+    var payload = JSON.stringify(clean);
+    cmStoreWrite(payload, CM_SETTINGS_KEY);
+    var ok = true;
+    try {
+      var check = JSON.parse(cmStoreRead(CM_SETTINGS_KEY) || "null");
+      ok = !!check && ALL_KEYS.every(function (k) { return !(k in clean) || Number(check[k]) === clean[k]; });
+    } catch (e) { ok = false; }
+    return cmReply(ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify({ ok: ok, cur: clean }));
+  }
+
+  if (/\/cmccpure\/reset(?:\?|$)/.test(url)) {
+    cmStoreWrite("", CM_SETTINGS_KEY);
+    return cmReply(200, "application/json; charset=utf-8", '{"ok":true}');
+  }
+
+  var cur = {};
+  ALL_KEYS.forEach(function (k) { cur[k] = CM_CFG[k] ? 1 : 0; });
+  var data = JSON.stringify({ groups: GROUPS, cur: cur, saved: CM_HAS_SAVED }).replace(/</g, "\\u003c");
+  var html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>净化设置</title><style>' +
+    ':root{--bg:#f2f2f7;--card:#fff;--fg:#1c1c1e;--sub:#8e8e93;--line:#e5e5ea;--acc:#007aff}' +
+    '@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#f2f2f7;--line:#38383a;--acc:#0a84ff}}' +
+    '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--fg);font:16px -apple-system,"PingFang SC",sans-serif;padding:12px 16px calc(96px + env(safe-area-inset-bottom))}' +
+    '.sec{font-size:13px;color:var(--sub);margin:16px 4px 6px}.card{background:var(--card);border-radius:12px;overflow:hidden}' +
+    '.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}.row:first-child{border-top:0}' +
+    '.d{font-size:12px;color:var(--sub);margin-top:3px;line-height:1.4}.sw{position:relative;width:51px;height:31px;flex:none}.sw input{display:none}' +
+    '.sw i{position:absolute;inset:0;border-radius:31px;background:var(--line);transition:background .15s}.sw i:after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .15s}' +
+    '.sw input:checked+i{background:#34c759}.sw input:checked+i:after{transform:translateX(20px)}' +
+    '.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}' +
+    '.bar button{flex:1;height:46px;border:0;border-radius:12px;font-size:16px;font-weight:600;white-space:nowrap}.save{background:var(--acc);color:#fff}.reset{background:var(--card);color:var(--fg)}' +
+    '.note{font-size:12px;color:var(--sub);margin:10px 4px;line-height:1.5}#toast{position:fixed;left:50%;top:42%;transform:translateX(-50%);background:rgba(0,0,0,.82);color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;display:none;z-index:99}' +
+    '</style></head><body><div class="note" id="src"></div><div id="app"></div>' +
+    '<div class="note">开屏广告、弹窗、悬浮窗、首页右上角活动、顶部推广贴纸、底栏红点及「我的」页精简始终保持开启。<br>保存后请完全划掉后台并重新打开中国移动 App 生效；此处保存的设置优先于 Surge 模块参数，点「恢复默认」将回到模块参数。</div>' +
+    '<div class="bar"><button class="reset" id="reset">恢复默认</button><button class="save" id="save">保存</button></div><div id="toast"></div>' +
+    '<script>var D=' + data + ';var V={};var CBS={};var KEYS=[];' +
+    'var src=document.getElementById("src");src.textContent=D.saved?"当前生效：页面内保存的配置":"当前生效：Surge 模块默认参数";' +
+    'var app=document.getElementById("app");D.groups.forEach(function(g){var h=document.createElement("div");h.className="sec";h.textContent=g.title;app.appendChild(h);var c=document.createElement("div");c.className="card";' +
+    'g.items.forEach(function(it){KEYS.push(it.k);V[it.k]=D.cur[it.k]?1:0;var r=document.createElement("div");r.className="row";var t=document.createElement("div");t.textContent=it.n;if(it.d){var s=document.createElement("div");s.className="d";s.textContent=it.d;t.appendChild(s)}r.appendChild(t);' +
+    'var l=document.createElement("label");l.className="sw";var cb=document.createElement("input");cb.type="checkbox";cb.checked=!!V[it.k];CBS[it.k]=cb;cb.onchange=function(){V[it.k]=cb.checked?1:0};l.appendChild(cb);l.appendChild(document.createElement("i"));r.appendChild(l);c.appendChild(r)});app.appendChild(c)});' +
+    'function toast(m){var t=document.getElementById("toast");t.textContent=m;t.style.display="block";setTimeout(function(){t.style.display="none"},1800)}' +
+    'document.getElementById("save").onclick=function(){KEYS.forEach(function(k){if(CBS[k])V[k]=CBS[k].checked?1:0});var qs=KEYS.map(function(k){return encodeURIComponent(k)+"="+(V[k]?1:0)}).join("&")+"&_t="+Date.now();' +
+    'fetch("/cmccpure/save?"+qs,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(V)}).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){src.textContent="当前生效：页面内保存的配置";toast("已保存，划掉重开中国移动生效")}else{toast("保存失败")}}).catch(function(){toast("保存失败：请检查 Surge MITM 与脚本")})};' +
+    'var armed=0;document.getElementById("reset").onclick=function(){var b=this;if(!armed){armed=1;b.textContent="再点一次确认";setTimeout(function(){armed=0;b.textContent="恢复默认"},2500);return}' +
+    'fetch("/cmccpure/reset?_t="+Date.now()).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){toast("已恢复默认，重开生效");setTimeout(function(){location.replace("/cmccpure/settings?_t="+Date.now())},700)}else{toast("恢复默认失败")}}).catch(function(){toast("恢复默认失败")})};' +
+    '</script></body></html>';
+  return cmReply(200, "text/html; charset=utf-8", html);
+}
+
 function cmHeader(h, name) {
   for (var k in h) if (k.toLowerCase() === name) return k;
   return null;
 }
 function cmMain() {
+  if (typeof $request !== "undefined" && $request && /^https?:\/\/h\.app\.coc\.10086\.cn\/cmccpure\//.test(String($request.url || ""))) {
+    return cmHandleSettingsPage();
+  }
+  if (typeof $response === "undefined" || !$response) return null;
   var m = /\/biz-orange\/([^?#]+)/.exec($request.url);
   var rule = m && CM_RULES[m[1]];
   var empty = m && m[1] === "DN/mypage/getMyPageWaterFall";
   if (!rule && !empty) return null;
   var rh = $response.headers || {}, qh = $request.headers || {};
   var penKey = cmHeader(rh, "x-pen");
-  var pair = penKey && CM_KEYS[String(rh[penKey])];
+  var penVal = penKey ? String(rh[penKey]) : "";
+  var pair = penVal && CM_KEYS[penVal];
   if (!pair || cmHeader(rh, "xd")) return null;
   var body = $response.body;
   if (typeof body !== "string" || !body.length) return null;
-  var ct = cmB64Dec(body);
+
+  var envelope = null;
+  var cipherB64 = body;
+  if (penVal === "1" && body.trim().charAt(0) === "{") {
+    envelope = JSON.parse(body);
+    if (!envelope || typeof envelope.body !== "string" || !envelope.body.length) return null;
+    cipherB64 = envelope.body;
+  }
+
+  var ct = cmB64Dec(cipherB64);
   if (!ct) return null;
   var key = cmHex(pair[0]), iv = cmHex(pair[1]);
   var pt = CM_AES.decrypt(ct, key, iv);
@@ -626,7 +904,14 @@ function cmMain() {
     if (Array.isArray(obj.rspBody) && !obj.rspBody.length) return null;
     obj.rspBody = [];
   } else if (!rule(obj.rspBody)) return null;
-  var out = cmB64Enc(CM_AES.encrypt(cmUtf8Enc(JSON.stringify(obj)), key, iv));
+
+  var encOut = cmB64Enc(CM_AES.encrypt(cmUtf8Enc(JSON.stringify(obj)), key, iv));
+  var finalBody = encOut;
+  if (envelope) {
+    envelope.body = encOut;
+    finalBody = JSON.stringify(envelope);
+  }
+
   var headers = {};
   for (var k in rh) {
     var kl = k.toLowerCase();
@@ -636,9 +921,9 @@ function cmMain() {
   var tk = cmHeader(rh, "r-token"), nk = cmHeader(qh, "x-nonce");
   if (tk) {
     if (!nk) return null;
-    headers[tk] = cmMd5(String(qh[nk]) + "+" + out);
+    headers[tk] = cmMd5(String(qh[nk]) + "+" + finalBody);
   }
-  return { body: out, headers: headers };
+  return { body: finalBody, headers: headers };
 }
 var cmResult = null;
 try { cmResult = cmMain(); } catch (e) { cmResult = null; }
