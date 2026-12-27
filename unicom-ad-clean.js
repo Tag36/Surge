@@ -1,7 +1,11 @@
 /*
  * 中国联通 App 净化脚本 (Surge)
- * 适用版本：中国联通 iOS 13.x（基于实机抓包精准适配）
- * 功能：去除开屏广告、首页「附近 闪送」/弹窗/悬浮窗/大促轮播/专属优惠/OMO卡片/底部瀑布流/热搜词、底栏第3/4项（送话费/商城、权益）、服务页营销位、「我的」页顶部推广横幅/我的设备/积分推广/钱包借钱与红点
+ * 适用版本：中国联通 iOS 13.x（基于实机抓包与前端源码精准适配）
+ * 功能：
+ *  - 去除开屏广告、首页「附近 闪送」/弹窗/悬浮窗/顶栏营销动图/大促轮播/专属优惠/OMO卡片/底部瀑布流与兜底卡片/热搜词
+ *  - 还原底栏第 3 栏「送话费」广告图标为干净的「商城」图标
+ *  - 去除服务页营销位
+ *  - 净化「我的」页：保留「我的套餐/家庭/副卡/合约/云盘」与「我的订单」，彻底隐藏「装宽带送12个月VIP」、右侧「套餐升级」、「我的设备」含兜底手机、「到期积分」、「我的钱包/借钱」与红点
  */
 
 const SCRIPT_NAME = "Unicom-Ad-Clean";
@@ -10,11 +14,13 @@ function parseArgs(raw) {
   const opts = {
     HideNearbyTab: true,
     HideHomeTabs: true,
+    HideHomeFeed: true,
     HideBottomTabs: true,
     HideMyBanner: true,
     HideMyWallet: true,
     HideMyDevice: true,
     HideMyPoints: true,
+    HideMyGrid: false,
     HideReminder: false,
   };
   if (typeof raw !== "string" || !raw.trim()) return opts;
@@ -42,6 +48,100 @@ function safeParse(str) {
 
 function isPlainObj(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+function buildNoCacheHeaders(origHeaders) {
+  const headers = {};
+  if (isPlainObj(origHeaders)) {
+    Object.keys(origHeaders).forEach((k) => {
+      const lk = k.toLowerCase();
+      if (
+        lk === "content-length" ||
+        lk === "content-encoding" ||
+        lk === "etag" ||
+        lk === "last-modified" ||
+        lk === "cache-control"
+      ) {
+        return;
+      }
+      headers[k] = origHeaders[k];
+    });
+  }
+  headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+  return headers;
+}
+
+function injectIntoHead(html, snippet) {
+  if (/<\/head>/i.test(html)) {
+    return html.replace(/<\/head>/i, snippet + "</head>");
+  }
+  return snippet + html;
+}
+
+function cleanHomeJingxuanHtml(html) {
+  if (!OPTS.HideHomeFeed || typeof html !== "string") return null;
+  // 隐藏 homejingxuan12（首页底部「优选好货/办副卡/亲友靓号/12GB流量/今日特惠」及客户端内置兜底卡片）
+  // 保留 JS 运行以便 ListenWebViewHeight 上报 height=0 收起整个 WebView 区域
+  const style =
+    '<style id="unicom-pure-home">' +
+    "#loadmon,#app{display:none!important;height:0!important;overflow:hidden!important}" +
+    "html,body{margin:0!important;padding:0!important;height:0!important;min-height:0!important;max-height:0!important;overflow:hidden!important;background:transparent!important}" +
+    "</style>";
+  return injectIntoHead(html, style);
+}
+
+function cleanMyInfoHtml(html) {
+  if (typeof html !== "string") return null;
+  const cssRules = [];
+  if (OPTS.HideMyBanner) {
+    // 保留「我的套餐」+「家庭/副卡/合约/云盘」并铺满整行，精准隐藏底部「装宽带」横幅与右侧「套餐升级」
+    cssRules.push(
+      "#myPackage .screenTypeDiv,#myPackage .new12-box>:not(.box-left){display:none!important}",
+      "#myPackage .new12-box .box-left{max-width:100%!important;width:100%!important;flex:1!important}",
+      "#myPackage .detail-box .detail-top-box{width:100%!important;margin-right:0!important}"
+    );
+  }
+
+  const jsFlags = JSON.stringify({
+    hideDevice: OPTS.HideMyDevice,
+    hideGrid: OPTS.HideMyGrid,
+  });
+
+  // 监听 .mypage 动态挂载，隐藏自带内置兜底的「我的设备」、可选 10 图标推广格，以及「我的订单」右上角「流量套餐/领话费」链接
+  const script =
+    "<script>(function(){" +
+    "var cfg=" + jsFlags + ";" +
+    "function sweep(){" +
+    "var root=document.querySelector('.mypage');if(!root)return;" +
+    "var kids=root.children;" +
+    "for(var i=0;i<kids.length;i++){" +
+    "var el=kids[i];if(!el||el.id==='myPackage')continue;" +
+    "var txt=(el.innerText||'');" +
+    "if(cfg.hideDevice&&(txt.indexOf('我的设备')!==-1||txt.indexOf('换机享补贴')!==-1)){" +
+    "el.style.setProperty('display','none','important');continue;" +
+    "}" +
+    "if(cfg.hideGrid&&(txt.indexOf('享数码好物')!==-1||txt.indexOf('1元1GB')!==-1||txt.indexOf('积分兑好物')!==-1)){" +
+    "el.style.setProperty('display','none','important');continue;" +
+    "}" +
+    "if(txt.indexOf('我的订单')!==-1){" +
+    "var nodes=el.querySelectorAll('div,span,a,p');" +
+    "for(var j=0;j<nodes.length;j++){" +
+    "var t=(nodes[j].textContent||'').replace(/\\s+/g,'');" +
+    "if((t==='流量套餐'||t==='领话费'||t==='流量套餐>'||t==='领话费>')&&nodes[j].children.length<=2){" +
+    "nodes[j].style.setProperty('display','none','important');" +
+    "}" +
+    "}" +
+    "}" +
+    "}" +
+    "}" +
+    "var obs=new MutationObserver(sweep);" +
+    "function boot(){sweep();obs.observe(document.documentElement,{childList:true,subtree:true});}" +
+    "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',boot);}else{boot();}" +
+    "setTimeout(sweep,300);setTimeout(sweep,1000);" +
+    "})();</script>";
+
+  const style = cssRules.length ? '<style id="unicom-pure-my">' + cssRules.join("") + "</style>" : "";
+  return injectIntoHead(html, style + script);
 }
 
 function cleanAccountListData(obj) {
@@ -84,6 +184,7 @@ function cleanQueryIndexCfig(obj) {
   if (!isPlainObj(obj) || !isPlainObj(obj.data)) return false;
   const d = obj.data;
   obj.cacheTime = "0";
+  d.h5CDNCacheTime = 1;
   d.kaiPingShowFlag = "0";
   d.blackBarOpenFlag = false;
   d.blackBarUrl = "";
@@ -132,7 +233,6 @@ function cleanFuInter(obj) {
     changed = true;
   }
   if (OPTS.HideBottomTabs && isPlainObj(obj["HomeFusion.bottomLabel"])) {
-    // 置空第 3 栏（送话费/商城）与第 4 栏（权益），与原生未启用的 bottomTongtongKey:{} 保持一致
     obj["HomeFusion.bottomLabel"].bottomMallKey = {};
     obj["HomeFusion.bottomLabel"].bottomWealthKey = {};
     changed = true;
@@ -199,7 +299,6 @@ function cleanQuery517Active(obj) {
 
 function cleanExclusiveOffers(obj) {
   if (!isPlainObj(obj)) return false;
-  // 返回非 0000 + data:null，避免空数组触发客户端回显本地缓存
   obj.cacheTime = "0";
   obj.respCode = "9999";
   obj.respMessage = "";
@@ -222,7 +321,6 @@ function cleanQueryOMO(obj) {
 
 function cleanIndexWaterfall(obj) {
   if (!isPlainObj(obj)) return false;
-  // 返回非 0000 + data:null，避免 pageList:[] 触发客户端拒绝覆盖本地缓存
   obj.cacheTime = "0";
   obj.respCode = "9999";
   obj.respMessage = "";
@@ -275,22 +373,10 @@ function cleanMyUnicomDate(obj) {
 
 function cleanMyNewUserInfo(obj) {
   if (!isPlainObj(obj) || !isPlainObj(obj.data)) return false;
-  if (OPTS.HideMyBanner) {
-    obj.code = "9999";
-    obj.data = null;
-    obj.desc = "";
-    return true;
-  }
+  // 保持 code:"0000" 与 userInfoData 完整，确保「我的套餐/家庭/副卡/合约/云盘」实时更新；
+  // 底部「装宽带」横幅与右侧「套餐升级」已由 myinfo12/index.html 注入 CSS 精准隐藏（绕开客户端兜底逻辑）
   const d = obj.data;
   let changed = false;
-  if (Array.isArray(d.cardDatas) && d.cardDatas.length > 0) {
-    d.cardDatas = [];
-    changed = true;
-  }
-  if (d.myPackagePackageZone) {
-    d.myPackagePackageZone = null;
-    changed = true;
-  }
   if (isPlainObj(d.userInfoData) && d.userInfoData.trafficVo) {
     d.userInfoData.trafficVo = null;
     changed = true;
@@ -382,6 +468,22 @@ function cleanMyWallet(obj) {
   const url = ($request && $request.url) || "";
   const body = ($response && $response.body) || "";
   if (!url || !body) return $done({});
+
+  // HTML 页面级净化（绕开 Vue 客户端写死兜底卡片）
+  if (/^https:\/\/img\.client\.10010\.com\/homejingxuan12\/index\.html(\?|$)/.test(url)) {
+    const out = cleanHomeJingxuanHtml(body);
+    if (out) {
+      return $done({ headers: buildNoCacheHeaders($response.headers), body: out });
+    }
+    return $done({});
+  }
+  if (/^https:\/\/img\.client\.10010\.com\/myinfo12\/index\.html(\?|$)/.test(url)) {
+    const out = cleanMyInfoHtml(body);
+    if (out) {
+      return $done({ headers: buildNoCacheHeaders($response.headers), body: out });
+    }
+    return $done({});
+  }
 
   if (/\/mobileService\/activity\/homePopUpActivityNew\.htm(\?|$)/.test(url)) {
     return $done({ body: JSON.stringify(cleanHomePopUp()) });
