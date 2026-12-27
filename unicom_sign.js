@@ -532,35 +532,37 @@ async function runAccount(acc, index) {
   return `${label}：${notes.join("｜")}`;
 }
 
+const CAPTURE_URL_RE =
+  /^https:\/\/(loginxx\.10010\.com\/mobileService\/onLine\.htm|act\.10010\.com\/SigninApp\/convert\/getTelephone|activity\.10010\.com\/sixPalaceGridTurntableLottery\/signin\/(getIntegral|getContinuous))(\?|$)/;
+
 (async function main() {
   const cfg = loadConfig();
 
-  // 抓包模式（仅存在真实 http/https URL 时进入，避免 Surge 脚本编辑器注入空 $request={} 导致跳过签到）
+  // 抓包模式（仅命中联通目标抓包接口时进入，避免 Surge 编辑器模拟 https://example.com 请求误判）
   if (
     typeof $request !== "undefined" &&
     $request &&
     typeof $request.url === "string" &&
-    /^https?:\/\//i.test($request.url)
+    CAPTURE_URL_RE.test($request.url)
   ) {
     return handleCapture(cfg);
   }
 
-  // 定时签到模式（cron）
+  // 定时/手动签到模式
   if (!cfg.enable) {
-    console.log("中国联通自动签到已关闭，跳过本次运行");
+    console.log("[中国联通签到] 自动签到开关已关闭，跳过本次运行");
     return $done();
   }
 
   const accounts = loadAccounts();
   if (accounts.length === 0) {
-    $notification.post(
-      NOTIFY_TITLE,
-      "尚未获取账号凭证",
-      "请确认开启「抓取签到凭证」后，打开中国联通 App 并进入一次「签到」页面"
-    );
+    const tip = "尚未获取账号凭证：请确认开启「抓取签到凭证」后，打开中国联通 App 并进入一次「签到」页面";
+    console.log(`[中国联通签到] ${tip}`);
+    $notification.post(NOTIFY_TITLE, "尚未获取账号凭证", "请确认开启「抓取签到凭证」后，打开中国联通 App 并进入一次「签到」页面");
     return $done();
   }
 
+  console.log(`[中国联通签到] 开始执行，共 ${accounts.length} 个账号`);
   const lines = [];
   for (let i = 0; i < accounts.length; i++) {
     try {
