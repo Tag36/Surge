@@ -235,7 +235,8 @@ function cleanMyInfoHtml(html) {
   const bannerCss =
     "#myPackage .screenTypeDiv,#myPackage .new12-box>:not(.box-left){display:none!important}" +
     "#myPackage .new12-box .box-left{max-width:100%!important;width:100%!important;flex:1!important}" +
-    "#myPackage .detail-box .detail-top-box{width:100%!important;margin-right:0!important}";
+    "#myPackage .detail-box .detail-top-box{width:100%!important;margin-right:0!important}" +
+    ".mypage>:not(.allbox):not(#unicom-pure-entry):not([data-up-keep]){display:none!important}";
 
   // 与「我的订单」线性轮廓图标同风格的深灰极简盾牌勾线图标（#222222，线宽 1.75，圆角端点）
   const iconSvgDataUri =
@@ -377,6 +378,10 @@ function cleanMyInfoHtml(html) {
     "card.addEventListener('click',openSettings);" +
     "root.appendChild(card);" +
     "}" +
+    "function setKeep(el,keep){" +
+    "if(keep){el.setAttribute('data-up-keep','1');el.style.removeProperty('display');}" +
+    "else{el.removeAttribute('data-up-keep');}" +
+    "}" +
     "function sweep(){" +
     "syncBannerStyle();" +
     "var root=document.querySelector('.mypage');if(!root)return;" +
@@ -384,17 +389,10 @@ function cleanMyInfoHtml(html) {
     "var kids=root.children;" +
     "var mounted=false;" +
     "for(var i=0;i<kids.length;i++){" +
-    "var el=kids[i];if(!el||el.id==='myPackage'||el.id==='unicom-pure-entry')continue;" +
-    "var txt=(el.innerText||'');" +
-    "if(txt.indexOf('我的设备')!==-1||txt.indexOf('换机享补贴')!==-1){" +
-    "if(on&&opts.HideMyDevice){el.style.setProperty('display','none','important');}else{el.style.removeProperty('display');}" +
-    "continue;" +
-    "}" +
-    "if(txt.indexOf('享数码好物')!==-1||txt.indexOf('1元1GB')!==-1||txt.indexOf('积分兑好物')!==-1||(txt.indexOf('宽带办理')!==-1&&txt.indexOf('选靓号')!==-1)){" +
-    "if(on&&opts.HideMyGrid){el.style.setProperty('display','none','important');}else{el.style.removeProperty('display');}" +
-    "continue;" +
-    "}" +
+    "var el=kids[i];if(!el||el.id==='myPackage'||el.id==='unicom-pure-entry'||(el.classList&&el.classList.contains('allbox')))continue;" +
+    "var txt=(el.textContent||'');" +
     "if(txt.indexOf('我的订单')!==-1){" +
+    "setKeep(el,true);" +
     "if(mountBesideOrder(el))mounted=true;" +
     "var nodes=el.querySelectorAll('div,span,a,p');" +
     "for(var j=0;j<nodes.length;j++){" +
@@ -403,7 +401,14 @@ function cleanMyInfoHtml(html) {
     "if(on){nodes[j].style.setProperty('display','none','important');}else{nodes[j].style.removeProperty('display');}" +
     "}" +
     "}" +
+    "continue;" +
     "}" +
+    "if(!on){setKeep(el,true);continue;}" +
+    "if(txt.indexOf('我的设备')!==-1||txt.indexOf('换机享补贴')!==-1){setKeep(el,!opts.HideMyDevice);continue;}" +
+    "if(txt.indexOf('享数码好物')!==-1||txt.indexOf('1元1GB')!==-1||txt.indexOf('积分兑好物')!==-1||(txt.indexOf('宽带办理')!==-1&&txt.indexOf('选靓号')!==-1)){setKeep(el,!opts.HideMyGrid);continue;}" +
+    "if(txt.indexOf('到期积分')!==-1||txt.indexOf('可用积分')!==-1||txt.indexOf('积分当钱花')!==-1){setKeep(el,!opts.HideMyPoints);continue;}" +
+    "if(txt.indexOf('我的钱包')!==-1||txt.indexOf('话费优惠')!==-1||txt.indexOf('话费立减')!==-1){setKeep(el,!opts.HideMyWallet);continue;}" +
+    "setKeep(el,false);" +
     "}" +
     "if(!mounted&&sweep._allowFallback)ensureFallbackEntry(root);" +
     "}" +
