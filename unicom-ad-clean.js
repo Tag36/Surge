@@ -192,16 +192,16 @@ function cleanMyInfoHtml(html) {
   if (typeof html !== "string") return null;
 
   const baseCss =
-    "#unicom-pure-entry{" +
+    "#unicom-pure-entry.up-fallback{" +
     "margin:12px 12px 0;padding:14px 16px;background:#fff;border-radius:12px;" +
     "display:flex;align-items:center;justify-content:space-between;" +
     "box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;-webkit-tap-highlight-color:transparent;" +
     "font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;box-sizing:border-box}" +
-    "#unicom-pure-entry .up-l{display:flex;align-items:center;gap:10px}" +
-    "#unicom-pure-entry .up-ic{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#e60012,#ff5252);" +
-    "display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:700;flex-shrink:0}" +
-    "#unicom-pure-entry .up-t{font-size:15px;font-weight:600;color:#222}" +
-    "#unicom-pure-entry .up-r{font-size:16px;color:#b5b5b5;font-weight:500}" +
+    "#unicom-pure-entry.up-fallback .up-l{display:flex;align-items:center;gap:10px}" +
+    "#unicom-pure-entry.up-fallback .up-ic{width:24px;height:24px;display:block;flex-shrink:0}" +
+    "#unicom-pure-entry.up-fallback .up-t{font-size:15px;font-weight:500;color:#222}" +
+    "#unicom-pure-entry.up-fallback .up-r{font-size:16px;color:#b5b5b5;font-weight:500}" +
+    "#unicom-pure-entry.up-tile{cursor:pointer;-webkit-tap-highlight-color:transparent}" +
     "#unicom-pure-mask{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);" +
     "display:none;align-items:flex-end;justify-content:center;" +
     "font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}" +
@@ -237,13 +237,25 @@ function cleanMyInfoHtml(html) {
     "#myPackage .new12-box .box-left{max-width:100%!important;width:100%!important;flex:1!important}" +
     "#myPackage .detail-box .detail-top-box{width:100%!important;margin-right:0!important}";
 
+  // 与「我的订单」线性轮廓图标同风格的深灰极简盾牌勾线图标（#222222，线宽 1.75，圆角端点）
+  const iconSvgDataUri =
+    "data:image/svg+xml;charset=utf-8," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#222222" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M12 3.2L5.2 5.9v5.1c0 4.5 2.9 8.3 6.8 9.8 3.9-1.5 6.8-5.3 6.8-9.8V5.9L12 3.2z"/>' +
+        '<path d="M9.1 12.1l2 2 3.9-4.1"/>' +
+      "</svg>"
+    );
+
   const initialOptsJson = JSON.stringify(OPTS);
   const bannerCssJson = JSON.stringify(bannerCss);
+  const iconUriJson = JSON.stringify(iconSvgDataUri);
 
   const script =
     "<script>(function(){" +
     "var opts=" + initialOptsJson + ";" +
     "var BANNER_CSS=" + bannerCssJson + ";" +
+    "var ICON_URI=" + iconUriJson + ";" +
     "var ITEMS=[" +
     "['EnableAdClean','净化总开关']," +
     "['HideNearbyTab','隐藏首页「附近 闪送」']," +
@@ -310,20 +322,59 @@ function cleanMyInfoHtml(html) {
     "var mask=ensureModal();var inputs=mask.querySelectorAll('input[data-k]');" +
     "for(var i=0;i<inputs.length;i++){var k=inputs[i].getAttribute('data-k');inputs[i].checked=!!opts[k];}" +
     "}" +
-    "function openSettings(){syncModal();ensureModal().classList.add('show');}" +
-    "function ensureEntry(root){" +
+    "function openSettings(ev){if(ev){ev.preventDefault();ev.stopPropagation();}syncModal();ensureModal().classList.add('show');}" +
+    "function findOrderTile(orderCard){" +
+    "var all=orderCard.querySelectorAll('div,span,p,a');" +
+    "var labelEl=null;" +
+    "for(var i=0;i<all.length;i++){" +
+    "var n=all[i];" +
+    "if(n.children.length===0&&(n.textContent||'').replace(/\\s+/g,'')==='我的订单'){labelEl=n;break;}" +
+    "}" +
+    "if(!labelEl)return null;" +
+    "var cur=labelEl.parentElement;" +
+    "for(var depth=0;depth<4&&cur&&cur!==orderCard;depth++){" +
+    "var imgs=cur.querySelectorAll('img');" +
+    "if(imgs.length===1&&cur.parentElement){return cur;}" +
+    "cur=cur.parentElement;" +
+    "}" +
+    "return null;" +
+    "}" +
+    "function mountBesideOrder(orderCard){" +
+    "var existing=document.getElementById('unicom-pure-entry');" +
+    "if(existing&&existing.classList.contains('up-tile')&&orderCard.contains(existing))return true;" +
+    "var tile=findOrderTile(orderCard);" +
+    "if(!tile||!tile.parentElement)return false;" +
+    "if(existing&&existing.parentNode)existing.parentNode.removeChild(existing);" +
+    "var clone=tile.cloneNode(true);" +
+    "clone.id='unicom-pure-entry';" +
+    "clone.classList.add('up-tile');" +
+    "var img=clone.querySelector('img');" +
+    "if(img){img.src=ICON_URI;img.removeAttribute('data-src');img.style.objectFit='contain';}" +
+    "var leaves=clone.querySelectorAll('div,span,p,a');" +
+    "for(var i=0;i<leaves.length;i++){" +
+    "if(leaves[i].children.length===0&&(leaves[i].textContent||'').replace(/\\s+/g,'')==='我的订单'){leaves[i].textContent='净化设置';}" +
+    "}" +
+    "var dots=clone.querySelectorAll('[class*=\"red\"],[class*=\"dot\"],[class*=\"badge\"],[class*=\"corner\"],[class*=\"mark\"],[class*=\"tip\"]');" +
+    "for(var j=0;j<dots.length;j++){if(dots[j]!==img&&dots[j].textContent!=='净化设置')dots[j].style.display='none';}" +
+    "clone.addEventListener('click',openSettings,true);" +
+    "var box=tile.parentElement;" +
+    "box.insertBefore(clone,tile.nextSibling);" +
+    "try{var cs=window.getComputedStyle(box);if(box.children.length<=2&&(cs.justifyContent==='space-between'||cs.justifyContent==='space-around')){box.style.justifyContent='flex-start';}}catch(e){}" +
+    "return true;" +
+    "}" +
+    "function ensureFallbackEntry(root){" +
     "if(document.getElementById('unicom-pure-entry'))return;" +
-    "var card=document.createElement('div');card.id='unicom-pure-entry';" +
-    "card.innerHTML='<div class=\"up-l\"><span class=\"up-ic\">净</span><span class=\"up-t\">净化设置</span></div><span class=\"up-r\">›</span>';" +
+    "var card=document.createElement('div');card.id='unicom-pure-entry';card.className='up-fallback';" +
+    "card.innerHTML='<div class=\"up-l\"><img class=\"up-ic\" src=\"'+ICON_URI+'\" alt=\"\"><span class=\"up-t\">净化设置</span></div><span class=\"up-r\">›</span>';" +
     "card.addEventListener('click',openSettings);" +
     "root.appendChild(card);" +
     "}" +
     "function sweep(){" +
     "syncBannerStyle();" +
     "var root=document.querySelector('.mypage');if(!root)return;" +
-    "ensureEntry(root);" +
     "var on=!!opts.EnableAdClean;" +
     "var kids=root.children;" +
+    "var mounted=false;" +
     "for(var i=0;i<kids.length;i++){" +
     "var el=kids[i];if(!el||el.id==='myPackage'||el.id==='unicom-pure-entry')continue;" +
     "var txt=(el.innerText||'');" +
@@ -336,6 +387,7 @@ function cleanMyInfoHtml(html) {
     "continue;" +
     "}" +
     "if(txt.indexOf('我的订单')!==-1){" +
+    "if(mountBesideOrder(el))mounted=true;" +
     "var nodes=el.querySelectorAll('div,span,a,p');" +
     "for(var j=0;j<nodes.length;j++){" +
     "var t=(nodes[j].textContent||'').replace(/\\s+/g,'');" +
@@ -345,11 +397,12 @@ function cleanMyInfoHtml(html) {
     "}" +
     "}" +
     "}" +
+    "if(!mounted&&sweep._allowFallback)ensureFallbackEntry(root);" +
     "}" +
     "var obs=new MutationObserver(sweep);" +
     "function boot(){sweep();obs.observe(document.documentElement,{childList:true,subtree:true});}" +
     "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',boot);}else{boot();}" +
-    "setTimeout(sweep,300);setTimeout(sweep,1000);" +
+    "setTimeout(sweep,300);setTimeout(function(){sweep._allowFallback=true;sweep();},900);" +
     "})();</script>";
 
   const initialBannerStyle =
