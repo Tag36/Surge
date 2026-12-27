@@ -1,5 +1,5 @@
 #!name=中国联通 · 净化与签到
-#!desc=中国联通 App 全方位去广告净化 + 每日多账号自动签到二合一模块（28 天话费红包签到 + 自动续期登录态 + 月签有礼领奖），底栏改造为「签到」「通通客服」，内置「我的 → 我的订单旁 → 净化设置」开关与签到账号管理面板
+#!desc=中国联通 App 去广告净化 + 每日多账号自动签到，内置净化开关与签到账号管理面板
 #!category=中国联通
 #!arguments=EnableSign:true,SignCapture:true,HideNearbyTab:true,HideHomeTabs:true,HideHomeFeed:true,HideReminder:false,HideMyDevice:true,HideMyPoints:true,HideMyWallet:true,HideMyGrid:true
 #!arguments-desc=所有开关均可在 App 内「我的 → 我的订单旁 → 净化设置」随时修改（App 内保存优先于此处参数）：\nEnableSign: 启用每日自动签到（true 开启，false 禁用）\nSignCapture: 抓取签到凭证开关（true 开启，false 禁用；抓完所有账号后可关闭）\nHideNearbyTab: 隐藏首页「附近 闪送」\nHideHomeTabs: 隐藏首页购物频道栏\nHideHomeFeed: 隐藏首页底部推荐流与兜底卡片\nHideReminder: 隐藏首页全部服务提醒（默认 false 保留真实流量余量提醒）\nHideMyDevice: 隐藏「我的」页「我的设备」卡片\nHideMyPoints: 隐藏「我的」页「到期积分」卡片\nHideMyWallet: 隐藏「我的」页「我的钱包」卡片\nHideMyGrid: 隐藏「我的」页底部两排推广图标
