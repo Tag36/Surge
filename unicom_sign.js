@@ -72,22 +72,42 @@ function loadConfig() {
   return cfg;
 }
 
-function getHeaderRawCI(headers, name) {
-  if (!isPlainObj(headers)) return null;
+function getHeaderValuesCI(headers, name) {
   const target = name.toLowerCase();
-  const keys = Object.keys(headers);
-  for (let i = 0; i < keys.length; i++) {
-    if (keys[i].toLowerCase() === target) {
-      return headers[keys[i]];
+  const values = [];
+  if (Array.isArray(headers)) {
+    for (let i = 0; i < headers.length; i++) {
+      const item = headers[i];
+      if (!isPlainObj(item)) continue;
+      const k = item.field !== undefined ? item.field : item.name !== undefined ? item.name : item.key;
+      if (k && String(k).toLowerCase() === target && item.value !== undefined && item.value !== null) {
+        values.push(String(item.value));
+      }
+    }
+    return values;
+  }
+  if (isPlainObj(headers)) {
+    const keys = Object.keys(headers);
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].toLowerCase() === target) {
+        const val = headers[keys[i]];
+        if (Array.isArray(val)) {
+          val.forEach((v) => {
+            if (v !== undefined && v !== null) values.push(String(v));
+          });
+        } else if (val !== undefined && val !== null) {
+          values.push(String(val));
+        }
+      }
     }
   }
-  return null;
+  return values;
 }
 
-function getHeaderCI(headers, name) {
-  const val = getHeaderRawCI(headers, name);
-  if (val === null || val === undefined) return "";
-  return Array.isArray(val) ? val.join("; ") : String(val);
+function getHeaderCI(headers, name, sep) {
+  const vals = getHeaderValuesCI(headers, name);
+  if (vals.length === 0) return "";
+  return sep !== undefined ? vals.join(sep) : vals[0];
 }
 
 function parseCookieToMap(cookieStr) {
@@ -113,9 +133,13 @@ function mapToCookieString(map) {
 function parseSetCookieHeader(setCookieVal) {
   const updates = {};
   if (!setCookieVal) return updates;
-  const list = Array.isArray(setCookieVal)
-    ? setCookieVal
-    : String(setCookieVal).split(/,(?=\s*[A-Za-z0-9_.-]+=)/);
+  const rawList = Array.isArray(setCookieVal) ? setCookieVal : [String(setCookieVal)];
+  const list = [];
+  rawList.forEach((item) => {
+    String(item)
+      .split(/,(?=\s*[A-Za-z0-9_.-]+=)/)
+      .forEach((seg) => list.push(seg));
+  });
   const skipAttrs = {
     path: 1,
     domain: 1,
@@ -166,7 +190,8 @@ function parseFormBody(bodyStr) {
 
 function extractUidInfo(cookieStr, formParams) {
   const ck = parseCookieToMap(cookieStr);
-  const accCandidates = [ck.c_mobile, ck.u_account, ck.c_id, ck.ecs_acc, ck.TOKEN_UID];
+  // 仅使用稳定的账号级标识，避免使用每次续期都会变化的 c_id / ecs_acc 导致重复建号
+  const accCandidates = [ck.c_mobile, ck.u_account, ck.TOKEN_UID];
   for (let i = 0; i < accCandidates.length; i++) {
     const val = String(accCandidates[i] || "").trim();
     if (val && val !== "null" && val !== "undefined") {
@@ -176,6 +201,7 @@ function extractUidInfo(cookieStr, formParams) {
   const devCandidates = [
     formParams && formParams.deviceCode ? decodeURIComponent(formParams.deviceCode) : "",
     ck.d_deviceCode,
+    ck.devicedId,
   ];
   for (let i = 0; i < devCandidates.length; i++) {
     const val = String(devCandidates[i] || "").trim();
@@ -191,7 +217,9 @@ function loadAccounts() {
     const raw = $persistentStore.read(ACCOUNTS_KEY);
     if (!raw) return [];
     const arr = safeParse(raw);
-    return Array.isArray(arr) ? arr.filter((x) => isPlainObj(x) && (x.cookie || x.onlineBody)) : [];
+    if (!Array.isArray(arr)) return [];
+    // 自动过滤 v1.0.0 未启用 full-header-mode 时产生的不完整旧记录
+    return arr.filter((x) => isPlainObj(x) && x.v === 2 && (x.cookie || x.onlineBody));
   } catch (e) {
     return [];
   }
@@ -228,7 +256,7 @@ function refreshOnlineBodyReqtime(bodyStr) {
 
 function httpRequest(method, options) {
   return new Promise((resolve) => {
-    const req = Object.assign({ timeout: 20, "auto-cookie": false }, options);
+    const req = Object.assign({ timeout: 20, "auto-cookie": false, "full-header-mode": true }, options);
     const fn = method.toUpperCase() === "POST" ? $httpClient.post : $httpClient.get;
     fn(req, (err, resp, body) => {
       if (err) return resolve({ err: String(err), status: 0, headers: {}, body: "" });
@@ -246,7 +274,7 @@ function handleCapture(cfg) {
   if (!cfg.capture) return $done({});
   const url = ($request && $request.url) || "";
   const headers = ($request && $request.headers) || {};
-  const cookie = getHeaderCI(headers, "Cookie");
+  const cookie = getHeaderCI(headers, "Cookie", "; ");
   const ua = getHeaderCI(headers, "User-Agent");
   const body = ($request && $request.body) || "";
   const isOnline = /\/mobileService\/onLine\.htm(\?|$)/.test(url);
@@ -286,6 +314,7 @@ function handleCapture(cfg) {
   if (idx === -1) {
     isNew = true;
     accounts.push({
+      v: 2,
       uid,
       deviceCode,
       cookie: "",
@@ -298,6 +327,7 @@ function handleCapture(cfg) {
   }
 
   const acc = accounts[idx];
+  acc.v = 2;
   const prevHasOnline = Boolean(acc.onlineBody);
   const prevCookie = acc.cookie || "";
   if (!uidInfo.isFallback) {
@@ -363,7 +393,7 @@ async function refreshSession(acc) {
   });
   if (res.err) return { ok: false, reason: res.err };
 
-  const setCookieHeader = getHeaderRawCI(res.headers, "Set-Cookie");
+  const setCookieHeader = getHeaderValuesCI(res.headers, "Set-Cookie");
   const updates = parseSetCookieHeader(setCookieHeader);
   const json = safeParse(res.body);
   if (isPlainObj(json)) {
