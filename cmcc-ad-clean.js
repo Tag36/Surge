@@ -527,6 +527,30 @@ function cmNoCorner(o, depth) {
 }
 
 var CM_RULES = {
+  "DN/init/startInit": function (b) {
+    if (!b || typeof b !== "object") return false;
+    var c = false;
+    ["startImgInfo", "startImgurl", "startImgUrl", "actionUrl", "splashInfo", "splashAd", "openScreenAd", "startAdInfo"].forEach(function (k) {
+      if (k in b && b[k] !== null && b[k] !== "" && (!Array.isArray(b[k]) || b[k].length)) {
+        delete b[k];
+        c = true;
+      }
+    });
+    ["startImgList", "splashList", "adverList", "startAdList"].forEach(function (k) {
+      if (Array.isArray(b[k]) && b[k].length) {
+        b[k] = [];
+        c = true;
+      }
+    });
+    for (var key in b) {
+      if (!Object.prototype.hasOwnProperty.call(b, key)) continue;
+      if (/(startimg|splash|openscreen|startad)/i.test(key) && b[key]) {
+        if (Array.isArray(b[key])) { if (b[key].length) { b[key] = []; c = true; } }
+        else { delete b[key]; c = true; }
+      }
+    }
+    return c;
+  },
   "DN/init/getNavigation": function (b) {
     var c = false;
     if (b.bnavigationService && Array.isArray(b.bnavigationService.navigationList)) {
