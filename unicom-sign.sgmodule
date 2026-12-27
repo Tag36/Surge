@@ -5,8 +5,8 @@
 #!arguments-desc=EnableSign: 启用每日自动签到（true 开启，false 禁用）\nSignCapture: 抓取签到凭证开关（true 开启，false 禁用；抓完所有账号后可关闭）
 
 [Script]
-Unicom-Sign-Capture = type=http-request,pattern="^https://(loginxx\.10010\.com/mobileService/onLine\.htm|act\.10010\.com/SigninApp/convert/getTelephone|activity\.10010\.com/sixPalaceGridTurntableLottery/signin/(getIntegral|getContinuous))(\?|$)",requires-body=true,full-header-mode=true,max-size=65536,timeout=15,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/unicom_sign.js?v=1.0.1,argument="EnableSign={{{EnableSign}}}&SignCapture={{{SignCapture}}}"
-Unicom-Sign-Task = type=cron,cronexp="15 8 * * *",wake-system=true,timeout=120,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/unicom_sign.js?v=1.0.1,argument="EnableSign={{{EnableSign}}}&SignCapture={{{SignCapture}}}"
+Unicom-Sign-Capture = type=http-request,pattern="^https://(loginxx\.10010\.com/mobileService/onLine\.htm|act\.10010\.com/SigninApp/convert/getTelephone|activity\.10010\.com/sixPalaceGridTurntableLottery/signin/(getIntegral|getContinuous))(\?|$)",requires-body=true,full-header-mode=true,max-size=65536,timeout=15,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/unicom_sign.js?v=1.0.2,argument="EnableSign={{{EnableSign}}}&SignCapture={{{SignCapture}}}"
+Unicom-Sign-Task = type=cron,cronexp="15 8 * * *",wake-system=true,timeout=120,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/unicom_sign.js?v=1.0.2,argument="EnableSign={{{EnableSign}}}&SignCapture={{{SignCapture}}}"
 
 [MITM]
 hostname = %APPEND% loginxx.10010.com, act.10010.com, activity.10010.com

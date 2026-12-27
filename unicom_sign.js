@@ -188,28 +188,20 @@ function parseFormBody(bodyStr) {
   return params;
 }
 
-function extractUidInfo(cookieStr, formParams) {
+function cleanId(val) {
+  const s = String(val || "").trim();
+  return s && s !== "null" && s !== "undefined" ? s : "";
+}
+
+function extractIdentity(cookieStr, formParams) {
   const ck = parseCookieToMap(cookieStr);
-  // 仅使用稳定的账号级标识，避免使用每次续期都会变化的 c_id / ecs_acc 导致重复建号
-  const accCandidates = [ck.c_mobile, ck.u_account, ck.TOKEN_UID];
-  for (let i = 0; i < accCandidates.length; i++) {
-    const val = String(accCandidates[i] || "").trim();
-    if (val && val !== "null" && val !== "undefined") {
-      return { uid: val, isFallback: false };
-    }
-  }
-  const devCandidates = [
-    formParams && formParams.deviceCode ? decodeURIComponent(formParams.deviceCode) : "",
-    ck.d_deviceCode,
-    ck.devicedId,
-  ];
-  for (let i = 0; i < devCandidates.length; i++) {
-    const val = String(devCandidates[i] || "").trim();
-    if (val && val !== "null" && val !== "undefined") {
-      return { uid: "dev:" + val, isFallback: true };
-    }
-  }
-  return { uid: "", isFallback: true };
+  const mobile = cleanId(ck.c_mobile) || cleanId(ck.u_account);
+  const tokenUid = cleanId(ck.TOKEN_UID);
+  const deviceCode =
+    cleanId(formParams && formParams.deviceCode ? decodeURIComponent(formParams.deviceCode) : "") ||
+    cleanId(ck.d_deviceCode) ||
+    cleanId(ck.devicedId);
+  return { mobile, tokenUid, deviceCode };
 }
 
 function loadAccounts() {
@@ -218,8 +210,8 @@ function loadAccounts() {
     if (!raw) return [];
     const arr = safeParse(raw);
     if (!Array.isArray(arr)) return [];
-    // 自动过滤 v1.0.0 未启用 full-header-mode 时产生的不完整旧记录
-    return arr.filter((x) => isPlainObj(x) && x.v === 2 && (x.cookie || x.onlineBody));
+    // 自动过滤旧版（v < 3）记录，避免冷启动拆分成两个账号的残留
+    return arr.filter((x) => isPlainObj(x) && x.v === 3 && (x.cookie || x.onlineBody));
   } catch (e) {
     return [];
   }
@@ -270,6 +262,32 @@ function httpRequest(method, options) {
   });
 }
 
+function findMatchingAccountIndex(accounts, id) {
+  // 1. 优先按手机号/登录账号精确匹配
+  if (id.mobile) {
+    const byMobile = accounts.findIndex((a) => a.mobile && a.mobile === id.mobile);
+    if (byMobile !== -1) return byMobile;
+  }
+  // 2. 按 TOKEN_UID 匹配（若双方都有不同的 mobile，说明同机切换了账号，不合并）
+  if (id.tokenUid) {
+    const byTokenUid = accounts.findIndex((a) => {
+      if (!a.tokenUid || a.tokenUid !== id.tokenUid) return false;
+      if (id.mobile && a.mobile && a.mobile !== id.mobile) return false;
+      return true;
+    });
+    if (byTokenUid !== -1) return byTokenUid;
+  }
+  // 3. 当某一方尚未拿到 mobile（如冷启动 onLine.htm）时，按 deviceCode 合并
+  if (id.deviceCode) {
+    const byDev = accounts.findIndex((a) => {
+      if (!a.deviceCode || a.deviceCode !== id.deviceCode) return false;
+      return !id.mobile || !a.mobile;
+    });
+    if (byDev !== -1) return byDev;
+  }
+  return -1;
+}
+
 function handleCapture(cfg) {
   if (!cfg.capture) return $done({});
   const url = ($request && $request.url) || "";
@@ -287,36 +305,22 @@ function handleCapture(cfg) {
   }
 
   const formParams = isOnline ? parseFormBody(body) : {};
-  const uidInfo = extractUidInfo(cookie, formParams);
-  const uid = uidInfo.uid;
-  if (!uid) return $done({});
-
-  const ckMap = parseCookieToMap(cookie);
-  const deviceCode =
-    (formParams.deviceCode && decodeURIComponent(formParams.deviceCode)) ||
-    ckMap.d_deviceCode ||
-    ckMap.devicedId ||
-    "";
+  const id = extractIdentity(cookie, formParams);
+  if (!id.mobile && !id.tokenUid && !id.deviceCode) return $done({});
 
   const accounts = loadAccounts();
-  let idx = accounts.findIndex((a) => a.uid === uid);
-  if (idx === -1 && deviceCode) {
-    // 仅当某一方缺少账号级 UID（仅靠设备号兜底）时，才按 deviceCode 合并，避免同设备切换多账号互相覆盖
-    idx = accounts.findIndex((a) => {
-      if (!a.deviceCode || a.deviceCode !== deviceCode) return false;
-      const existingIsFallback = !a.uid || String(a.uid).indexOf("dev:") === 0;
-      return uidInfo.isFallback || existingIsFallback;
-    });
-  }
+  let idx = findMatchingAccountIndex(accounts, id);
   let isNew = false;
   let upgradedOnline = false;
 
   if (idx === -1) {
     isNew = true;
     accounts.push({
-      v: 2,
-      uid,
-      deviceCode,
+      v: 3,
+      uid: "",
+      mobile: "",
+      tokenUid: "",
+      deviceCode: "",
       cookie: "",
       webUA: DEFAULT_WEB_UA,
       appUA: DEFAULT_APP_UA,
@@ -327,15 +331,13 @@ function handleCapture(cfg) {
   }
 
   const acc = accounts[idx];
-  acc.v = 2;
+  acc.v = 3;
   const prevHasOnline = Boolean(acc.onlineBody);
   const prevCookie = acc.cookie || "";
-  if (!uidInfo.isFallback) {
-    acc.uid = uid;
-  } else if (!acc.uid) {
-    acc.uid = uid;
-  }
-  if (deviceCode) acc.deviceCode = deviceCode;
+  if (id.mobile) acc.mobile = id.mobile;
+  if (id.tokenUid) acc.tokenUid = id.tokenUid;
+  if (id.deviceCode) acc.deviceCode = id.deviceCode;
+  acc.uid = acc.mobile || acc.tokenUid || (acc.deviceCode ? "dev:" + acc.deviceCode : "");
   if (cookie) acc.cookie = mergeCookies(acc.cookie, cookie);
   if (isOnline) {
     acc.onlineBody = body;

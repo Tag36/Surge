@@ -116,7 +116,7 @@ function getSignAccountCount() {
     const raw = $persistentStore.read(SIGN_ACCOUNTS_KEY);
     if (!raw) return 0;
     const arr = safeParse(raw);
-    return Array.isArray(arr) ? arr.filter((x) => isPlainObj(x) && x.v === 2 && (x.cookie || x.onlineBody)).length : 0;
+    return Array.isArray(arr) ? arr.filter((x) => isPlainObj(x) && x.v === 3 && (x.cookie || x.onlineBody)).length : 0;
   } catch (e) {
     return 0;
   }
