@@ -1,0 +1,12 @@
+#!name=中国联通自动签到
+#!desc=中国联通多账号每日自动签到（新版 28 天话费红包签到 + 月签有礼自动领奖），支持自动续期登录态长期免重抓，通知仅显示账号序号保护隐私
+#!category=签到
+#!arguments=EnableSign:true,SignCapture:true
+#!arguments-desc=EnableSign: 启用每日自动签到（true 开启，false 禁用）\nSignCapture: 抓取签到凭证开关（true 开启，false 禁用；抓完所有账号后可关闭）
+
+[Script]
+Unicom-Sign-Capture = type=http-request,pattern="^https://(loginxx\.10010\.com/mobileService/onLine\.htm|act\.10010\.com/SigninApp/convert/getTelephone|activity\.10010\.com/sixPalaceGridTurntableLottery/signin/(getIntegral|getContinuous))(\?|$)",requires-body=true,max-size=65536,timeout=15,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/unicom_sign.js?v=1.0.0,argument="EnableSign={{{EnableSign}}}&SignCapture={{{SignCapture}}}"
+Unicom-Sign-Task = type=cron,cronexp="15 8 * * *",wake-system=true,timeout=120,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/unicom_sign.js?v=1.0.0,argument="EnableSign={{{EnableSign}}}&SignCapture={{{SignCapture}}}"
+
+[MITM]
+hostname = %APPEND% loginxx.10010.com, act.10010.com, activity.10010.com

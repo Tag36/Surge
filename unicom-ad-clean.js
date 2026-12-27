@@ -10,9 +10,12 @@
  */
 
 const STORE_KEY = "UNICOM_PURE_SETTINGS";
+const SIGN_ACCOUNTS_KEY = "UNICOM_SIGN_ACCOUNTS_V1";
 
 const DEFAULT_OPTS = {
   EnableAdClean: true,
+  EnableSign: true,
+  SignCapture: true,
   HideNearbyTab: true,
   HideHomeTabs: true,
   HideHomeFeed: true,
@@ -45,18 +48,31 @@ function toBool(v) {
   return null;
 }
 
-function parseArgs(raw) {
-  const opts = Object.assign({}, DEFAULT_OPTS);
-  if (typeof raw !== "string" || !raw.trim()) return opts;
+function parseRawArgMap(raw) {
+  const map = {};
+  if (typeof raw !== "string" || !raw.trim()) return map;
   raw.split("&").forEach((pair) => {
     const idx = pair.indexOf("=");
     if (idx <= 0) return;
     const k = decodeURIComponent(pair.slice(0, idx).trim());
-    const v = toBool(decodeURIComponent(pair.slice(idx + 1).trim()));
+    const v = decodeURIComponent(pair.slice(idx + 1).trim());
+    if (k) map[k] = v;
+  });
+  return map;
+}
+
+function parseArgs(raw) {
+  const opts = Object.assign({}, DEFAULT_OPTS);
+  const map = parseRawArgMap(raw);
+  Object.keys(map).forEach((k) => {
+    const v = toBool(map[k]);
     if (k in opts && v !== null) opts[k] = v;
   });
   return opts;
 }
+
+const RAW_ARG_STR = typeof $argument === "string" ? $argument : "";
+const WITH_SIGN = toBool(parseRawArgMap(RAW_ARG_STR).WithSign) === true;
 
 function readStoredSettings() {
   try {
@@ -92,8 +108,37 @@ function writeStoredSettings(data) {
   }
 }
 
+function getSignAccountCount() {
+  try {
+    if (typeof $persistentStore === "undefined" || !$persistentStore || typeof $persistentStore.read !== "function") {
+      return 0;
+    }
+    const raw = $persistentStore.read(SIGN_ACCOUNTS_KEY);
+    if (!raw) return 0;
+    const arr = safeParse(raw);
+    return Array.isArray(arr) ? arr.filter((x) => isPlainObj(x) && (x.cookie || x.onlineBody)).length : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function clearSignAccounts() {
+  try {
+    if (typeof $persistentStore === "undefined" || !$persistentStore || typeof $persistentStore.write !== "function") {
+      return { ok: false, err: "当前客户端不支持本地存储" };
+    }
+    const written = $persistentStore.write("[]", SIGN_ACCOUNTS_KEY);
+    if (written === false) {
+      return { ok: false, err: "清空写入失败" };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, err: "清空异常: " + (e && e.message ? e.message : String(e)) };
+  }
+}
+
 function loadEffectiveOpts() {
-  const merged = parseArgs(typeof $argument === "string" ? $argument : "");
+  const merged = parseArgs(RAW_ARG_STR);
   const saved = readStoredSettings();
   if (saved) {
     OPT_KEYS.forEach((k) => {
@@ -120,8 +165,14 @@ function jsonResp(status, payload) {
 }
 
 function handleSettingsRequest(url) {
+  if (/\/unicompure\/clear_sign(\?|$)/.test(url)) {
+    const res = clearSignAccounts();
+    if (!res.ok) return $done(jsonResp(200, { ok: false, err: res.err }));
+    return $done(jsonResp(200, { ok: true, count: 0 }));
+  }
+
   if (/\/unicompure\/reset(\?|$)/.test(url)) {
-    const defaults = parseArgs(typeof $argument === "string" ? $argument : "");
+    const defaults = parseArgs(RAW_ARG_STR);
     const res = writeStoredSettings(defaults);
     if (!res.ok) return $done(jsonResp(200, { ok: false, err: res.err }));
     return $done(jsonResp(200, { ok: true, opts: defaults }));
@@ -228,6 +279,8 @@ function cleanMyInfoHtml(html) {
     "#unicom-pure-sheet .up-btn{flex:1;height:42px;border-radius:11px;border:0;font-size:15px;font-weight:600}" +
     "#unicom-pure-sheet .up-btn-save{background:#e60012;color:#fff}" +
     "#unicom-pure-sheet .up-btn-reset{background:#fff;color:#333;border:1px solid #dcdce0}" +
+    "#unicom-pure-sheet .up-cnt{font-size:14px;color:#666}" +
+    "#unicom-pure-sheet .up-btn-mini{padding:5px 12px;border-radius:8px;border:1px solid #f0cfd2;background:#fff5f5;color:#d93025;font-size:13px;font-weight:500}" +
     "#unicom-pure-toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100000;" +
     "background:rgba(20,20,20,.88);color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;" +
     "display:none;max-width:80vw;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}";
@@ -251,12 +304,16 @@ function cleanMyInfoHtml(html) {
   const initialOptsJson = JSON.stringify(OPTS);
   const bannerCssJson = JSON.stringify(bannerCss);
   const iconUriJson = JSON.stringify(iconSvgDataUri);
+  const withSignJson = JSON.stringify(WITH_SIGN);
+  const signCountJson = JSON.stringify(WITH_SIGN ? getSignAccountCount() : 0);
 
   const script =
     "<script>(function(){" +
     "var opts=" + initialOptsJson + ";" +
     "var BANNER_CSS=" + bannerCssJson + ";" +
     "var ICON_URI=" + iconUriJson + ";" +
+    "var WITH_SIGN=" + withSignJson + ";" +
+    "var signCount=" + signCountJson + ";" +
     "var GROUPS=[" +
     "{title:'',items:[['EnableAdClean','净化总开关']]}," +
     "{title:'首页',items:[" +
@@ -272,6 +329,12 @@ function cleanMyInfoHtml(html) {
     "['HideMyGrid','隐藏底部推广图标']" +
     "]}" +
     "];" +
+    "if(WITH_SIGN){" +
+    "GROUPS.push({title:'自动签到',isSign:true,items:[" +
+    "['EnableSign','启用自动签到']," +
+    "['SignCapture','抓取签到凭证']" +
+    "]});" +
+    "}" +
     "function syncBannerStyle(){" +
     "var st=document.getElementById('unicom-pure-banner-css');" +
     "if(opts.EnableAdClean){" +
@@ -297,6 +360,9 @@ function cleanMyInfoHtml(html) {
     "var k=grp.items[i][0],label=grp.items[i][1];" +
     "rows+='<div class=\"up-row\"><span>'+label+'</span><label class=\"up-sw\"><input type=\"checkbox\" data-k=\"'+k+'\"><span class=\"up-sl\"></span></label></div>';" +
     "}" +
+    "if(grp.isSign){" +
+    "rows+='<div class=\"up-row\"><span class=\"up-cnt\">已保存 <span id=\"up-sign-cnt\">'+signCount+'</span> 个账号</span><button id=\"up-clear-sign\" class=\"up-btn-mini\" type=\"button\">清空账号</button></div>';" +
+    "}" +
     "sections+='<div class=\"up-grp\">'+rows+'</div>';" +
     "}" +
     "mask.innerHTML='<div id=\"unicom-pure-sheet\">'+" +
@@ -306,6 +372,24 @@ function cleanMyInfoHtml(html) {
     "'</div>';" +
     "mask.addEventListener('click',function(ev){if(ev.target===mask)mask.classList.remove('show');});" +
     "mask.querySelector('.up-hd-x').addEventListener('click',function(){mask.classList.remove('show');});" +
+    "var clrBtn=mask.querySelector('#up-clear-sign');" +
+    "if(clrBtn){" +
+    "clrBtn.addEventListener('click',function(){" +
+    "if(signCount<=0){showToast('当前无已保存账号');return;}" +
+    "if(!clrBtn._armed){" +
+    "clrBtn._armed=true;clrBtn.textContent='确认清空';" +
+    "clearTimeout(clrBtn._tm);clrBtn._tm=setTimeout(function(){clrBtn._armed=false;clrBtn.textContent='清空账号';},3500);" +
+    "return;" +
+    "}" +
+    "clearTimeout(clrBtn._tm);clrBtn._armed=false;clrBtn.textContent='清空账号';" +
+    "fetch('/unicompure/clear_sign',{method:'POST'})" +
+    ".then(function(r){return r.json();})" +
+    ".then(function(d){" +
+    "if(d&&d.ok){signCount=0;var c=mask.querySelector('#up-sign-cnt');if(c)c.textContent='0';showToast('已清空全部签到账号');}" +
+    "else{showToast('清空失败：'+((d&&d.err)||'未知错误'));}" +
+    "}).catch(function(e){showToast('清空失败：'+(e&&e.message?e.message:'请求异常'));});" +
+    "});" +
+    "}" +
     "mask.querySelector('.up-btn-save').addEventListener('click',function(){" +
     "var next={};var inputs=mask.querySelectorAll('input[data-k]');" +
     "for(var i=0;i<inputs.length;i++)next[inputs[i].getAttribute('data-k')]=!!inputs[i].checked;" +
@@ -823,9 +907,9 @@ function cleanMyWallet(obj) {
   const url = ($request && $request.url) || "";
   if (!url) return $done({});
 
-  // 1. 内置「净化设置」保存/重置接口（http-request）
+  // 1. 内置「净化设置」保存/重置/清空账号接口（http-request）
   if (typeof $response === "undefined" || !$response) {
-    if (/^https:\/\/img\.client\.10010\.com\/unicompure\/(save|reset)(\?|$)/.test(url)) {
+    if (/^https:\/\/img\.client\.10010\.com\/unicompure\/(save|reset|clear_sign)(\?|$)/.test(url)) {
       return handleSettingsRequest(url);
     }
     return $done({});
