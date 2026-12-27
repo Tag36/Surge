@@ -535,8 +535,13 @@ async function runAccount(acc, index) {
 (async function main() {
   const cfg = loadConfig();
 
-  // 抓包模式（http-request）
-  if (typeof $request !== "undefined" && $request) {
+  // 抓包模式（仅存在真实 http/https URL 时进入，避免 Surge 脚本编辑器注入空 $request={} 导致跳过签到）
+  if (
+    typeof $request !== "undefined" &&
+    $request &&
+    typeof $request.url === "string" &&
+    /^https?:\/\//i.test($request.url)
+  ) {
     return handleCapture(cfg);
   }
 
