@@ -14,16 +14,13 @@ const STORE_KEY = "UNICOM_PURE_SETTINGS";
 const DEFAULT_OPTS = {
   EnableAdClean: true,
   HideNearbyTab: true,
-  HideHomeTopIcons: true,
   HideHomeTabs: true,
   HideHomeFeed: true,
-  HideBottomTabs: true,
-  HideMyBanner: true,
-  HideMyWallet: true,
+  HideReminder: false,
   HideMyDevice: true,
   HideMyPoints: true,
+  HideMyWallet: true,
   HideMyGrid: true,
-  HideReminder: false,
 };
 
 const OPT_KEYS = Object.keys(DEFAULT_OPTS);
@@ -207,26 +204,28 @@ function cleanMyInfoHtml(html) {
     "display:none;align-items:flex-end;justify-content:center;" +
     "font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}" +
     "#unicom-pure-mask.show{display:flex}" +
-    "#unicom-pure-sheet{width:100%;max-height:86vh;background:#f5f5f7;border-radius:18px 18px 0 0;" +
+    "#unicom-pure-sheet{width:100%;max-height:84vh;background:#f5f5f7;border-radius:18px 18px 0 0;" +
     "display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}" +
     "#unicom-pure-sheet .up-hd{display:flex;align-items:center;justify-content:space-between;" +
-    "padding:14px 16px;background:#fff;border-bottom:1px solid #ececef}" +
+    "padding:14px 16px;background:#fff;border-bottom:1px solid #ececef;flex-shrink:0}" +
     "#unicom-pure-sheet .up-hd-t{font-size:16px;font-weight:600;color:#111}" +
     "#unicom-pure-sheet .up-hd-x{font-size:22px;line-height:1;color:#888;padding:0 4px;border:0;background:none}" +
-    "#unicom-pure-sheet .up-bd{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px 20px}" +
-    "#unicom-pure-sheet .up-grp{background:#fff;border-radius:12px;overflow:hidden;margin-bottom:12px}" +
+    "#unicom-pure-sheet .up-bd{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 14px 8px;flex:1;min-height:0}" +
+    "#unicom-pure-sheet .up-sec{font-size:12px;color:#8e8e93;padding:4px 4px 6px;font-weight:500}" +
+    "#unicom-pure-sheet .up-grp{background:#fff;border-radius:12px;overflow:hidden;margin-bottom:10px}" +
     "#unicom-pure-sheet .up-row{display:flex;align-items:center;justify-content:space-between;" +
-    "padding:13px 14px;border-bottom:1px solid #f2f2f5;font-size:15px;color:#222}" +
+    "padding:11px 14px;border-bottom:1px solid #f2f2f5;font-size:15px;color:#222}" +
     "#unicom-pure-sheet .up-row:last-child{border-bottom:0}" +
-    "#unicom-pure-sheet .up-sw{position:relative;width:48px;height:28px;flex-shrink:0}" +
+    "#unicom-pure-sheet .up-sw{position:relative;width:46px;height:26px;flex-shrink:0}" +
     "#unicom-pure-sheet .up-sw input{opacity:0;width:0;height:0;position:absolute}" +
-    "#unicom-pure-sheet .up-sl{position:absolute;inset:0;background:#d9d9de;border-radius:28px;transition:.2s}" +
-    "#unicom-pure-sheet .up-sl:before{content:'';position:absolute;width:24px;height:24px;left:2px;top:2px;" +
+    "#unicom-pure-sheet .up-sl{position:absolute;inset:0;background:#d9d9de;border-radius:26px;transition:.2s}" +
+    "#unicom-pure-sheet .up-sl:before{content:'';position:absolute;width:22px;height:22px;left:2px;top:2px;" +
     "background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:.2s}" +
     "#unicom-pure-sheet .up-sw input:checked+.up-sl{background:#34c759}" +
     "#unicom-pure-sheet .up-sw input:checked+.up-sl:before{transform:translateX(20px)}" +
-    "#unicom-pure-sheet .up-ft{display:flex;gap:10px;padding:4px 0 12px}" +
-    "#unicom-pure-sheet .up-btn{flex:1;height:44px;border-radius:11px;border:0;font-size:15px;font-weight:600}" +
+    "#unicom-pure-sheet .up-ft{display:flex;gap:10px;padding:10px 14px 14px;background:#f5f5f7;" +
+    "border-top:1px solid #e8e8ec;flex-shrink:0}" +
+    "#unicom-pure-sheet .up-btn{flex:1;height:42px;border-radius:11px;border:0;font-size:15px;font-weight:600}" +
     "#unicom-pure-sheet .up-btn-save{background:#e60012;color:#fff}" +
     "#unicom-pure-sheet .up-btn-reset{background:#fff;color:#333;border:1px solid #dcdce0}" +
     "#unicom-pure-toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100000;" +
@@ -257,23 +256,24 @@ function cleanMyInfoHtml(html) {
     "var opts=" + initialOptsJson + ";" +
     "var BANNER_CSS=" + bannerCssJson + ";" +
     "var ICON_URI=" + iconUriJson + ";" +
-    "var ITEMS=[" +
-    "['EnableAdClean','净化总开关']," +
-    "['HideNearbyTab','隐藏首页「附近 闪送」']," +
-    "['HideHomeTopIcons','隐藏首页右上角客服与签到']," +
-    "['HideHomeTabs','隐藏首页购物频道栏']," +
-    "['HideHomeFeed','隐藏首页底部推荐流']," +
-    "['HideBottomTabs','底栏改为「签到 / 通通客服」']," +
-    "['HideMyBanner','隐藏「我的」宽带与升级横幅']," +
-    "['HideMyDevice','隐藏「我的设备」卡片']," +
-    "['HideMyPoints','隐藏「到期积分」卡片']," +
-    "['HideMyWallet','隐藏「我的钱包」卡片']," +
-    "['HideMyGrid','隐藏「我的」两排推广图标']," +
-    "['HideReminder','隐藏首页全部服务提醒']" +
+    "var GROUPS=[" +
+    "{title:'',items:[['EnableAdClean','净化总开关']]}," +
+    "{title:'首页',items:[" +
+    "['HideNearbyTab','隐藏「附近 闪送」']," +
+    "['HideHomeTabs','隐藏购物频道栏']," +
+    "['HideHomeFeed','隐藏底部推荐流']," +
+    "['HideReminder','隐藏全部服务提醒']" +
+    "]}," +
+    "{title:'我的',items:[" +
+    "['HideMyDevice','隐藏「我的设备」']," +
+    "['HideMyPoints','隐藏「到期积分」']," +
+    "['HideMyWallet','隐藏「我的钱包」']," +
+    "['HideMyGrid','隐藏底部推广图标']" +
+    "]}" +
     "];" +
     "function syncBannerStyle(){" +
     "var st=document.getElementById('unicom-pure-banner-css');" +
-    "if(opts.EnableAdClean&&opts.HideMyBanner){" +
+    "if(opts.EnableAdClean){" +
     "if(!st){st=document.createElement('style');st.id='unicom-pure-banner-css';st.textContent=BANNER_CSS;(document.head||document.documentElement).appendChild(st);}" +
     "}else if(st&&st.parentNode){st.parentNode.removeChild(st);}" +
     "}" +
@@ -287,16 +287,22 @@ function cleanMyInfoHtml(html) {
     "var mask=document.getElementById('unicom-pure-mask');" +
     "if(mask)return mask;" +
     "mask=document.createElement('div');mask.id='unicom-pure-mask';" +
+    "var sections='';" +
+    "for(var g=0;g<GROUPS.length;g++){" +
+    "var grp=GROUPS[g];" +
+    "if(grp.title)sections+='<div class=\"up-sec\">'+grp.title+'</div>';" +
     "var rows='';" +
-    "for(var i=0;i<ITEMS.length;i++){" +
-    "var k=ITEMS[i][0],label=ITEMS[i][1];" +
+    "for(var i=0;i<grp.items.length;i++){" +
+    "var k=grp.items[i][0],label=grp.items[i][1];" +
     "rows+='<div class=\"up-row\"><span>'+label+'</span><label class=\"up-sw\"><input type=\"checkbox\" data-k=\"'+k+'\"><span class=\"up-sl\"></span></label></div>';" +
+    "}" +
+    "sections+='<div class=\"up-grp\">'+rows+'</div>';" +
     "}" +
     "mask.innerHTML='<div id=\"unicom-pure-sheet\">'+" +
     "'<div class=\"up-hd\"><span class=\"up-hd-t\">中国联通 · 净化设置</span><button class=\"up-hd-x\" type=\"button\">×</button></div>'+" +
-    "'<div class=\"up-bd\"><div class=\"up-grp\">'+rows+'</div>'+" +
+    "'<div class=\"up-bd\">'+sections+'</div>'+" +
     "'<div class=\"up-ft\"><button class=\"up-btn up-btn-reset\" type=\"button\">恢复默认</button><button class=\"up-btn up-btn-save\" type=\"button\">保存设置</button></div>'+" +
-    "'</div></div>';" +
+    "'</div>';" +
     "mask.addEventListener('click',function(ev){if(ev.target===mask)mask.classList.remove('show');});" +
     "mask.querySelector('.up-hd-x').addEventListener('click',function(){mask.classList.remove('show');});" +
     "mask.querySelector('.up-btn-save').addEventListener('click',function(){" +
@@ -407,10 +413,9 @@ function cleanMyInfoHtml(html) {
     "setTimeout(sweep,300);setTimeout(function(){sweep._allowFallback=true;sweep();},900);" +
     "})();</script>";
 
-  const initialBannerStyle =
-    OPTS.EnableAdClean && OPTS.HideMyBanner
-      ? '<style id="unicom-pure-banner-css">' + bannerCss + "</style>"
-      : "";
+  const initialBannerStyle = OPTS.EnableAdClean
+    ? '<style id="unicom-pure-banner-css">' + bannerCss + "</style>"
+    : "";
   const style = '<style id="unicom-pure-base">' + baseCss + "</style>" + initialBannerStyle;
   return injectIntoHead(html, style + script);
 }
@@ -469,12 +474,10 @@ function cleanQueryIndexCfig(obj) {
   d.satisfiedSwitch = "0";
   d.userGuidSwitch = "0";
   d.guidPageOpenFlag = false;
-  if (OPTS.HideHomeTopIcons) {
-    d.signImg = "";
-    d.signedImg = "";
-    d.signDiffImg = "";
-    d.signUrl = "";
-  }
+  d.signImg = "";
+  d.signedImg = "";
+  d.signDiffImg = "";
+  d.signUrl = "";
   if (OPTS.HideNearbyTab) {
     d.indexHeadTabOpenFlag = false;
     if (isPlainObj(d.indexHeadTab)) {
@@ -510,7 +513,7 @@ function cleanFuInter(obj) {
     obj["HomeFusion.fuchuangAdv_A8"].advCntList = [];
     changed = true;
   }
-  if (OPTS.HideBottomTabs && isPlainObj(obj["HomeFusion.bottomLabel"])) {
+  if (isPlainObj(obj["HomeFusion.bottomLabel"])) {
     // 第 3 栏（商城）改为「签到」，第 4 栏（权益）改为「通通客服」（官方 edop_unicom_3652df63 小程序）
     obj["HomeFusion.bottomLabel"].bottomMallKey = {
       bottomStartTime: "2025-01-01 00:00:00",
@@ -566,7 +569,6 @@ function cleanFuInter(obj) {
 }
 
 function cleanNavHome(obj) {
-  if (!OPTS.HideHomeTopIcons) return false;
   if (!isPlainObj(obj) || !isPlainObj(obj.datas)) return false;
   if (Array.isArray(obj.datas.homeTopMenuItems) && obj.datas.homeTopMenuItems.length > 0) {
     // 去掉首页顶栏右上角的「通通/客服」与「签到」，保留搜索框内「扫一扫」
@@ -595,7 +597,7 @@ function cleanNineQueryCfig(obj) {
     d.pageListItem = null;
     changed = true;
   }
-  if (OPTS.HideHomeTopIcons && isPlainObj(d.wifiVo)) {
+  if (isPlainObj(d.wifiVo)) {
     d.wifiVo.indexOpenFlag = false;
     d.wifiVo.indexIcon = "";
     d.wifiVo.indexLink = "";
