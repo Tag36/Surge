@@ -1,7 +1,7 @@
 /*
  * 中国联通 App 净化脚本 (Surge)
  * 适用版本：中国联通 iOS 13.x（基于实机抓包精准适配）
- * 功能：去除开屏广告、首页「附近 闪送」/弹窗/悬浮窗/大促轮播/专属优惠/OMO卡片/底部瀑布流/热搜词、服务页营销位、「我的」页顶部推广横幅/我的设备/积分推广/钱包借钱/红点
+ * 功能：去除开屏广告、首页「附近 闪送」/弹窗/悬浮窗/大促轮播/专属优惠/OMO卡片/底部瀑布流/热搜词、底栏第3/4项（送话费/商城、权益）、服务页营销位、「我的」页顶部推广横幅/我的设备/积分推广/钱包借钱与红点
  */
 
 const SCRIPT_NAME = "Unicom-Ad-Clean";
@@ -10,6 +10,7 @@ function parseArgs(raw) {
   const opts = {
     HideNearbyTab: true,
     HideHomeTabs: true,
+    HideBottomTabs: true,
     HideMyBanner: true,
     HideMyWallet: true,
     HideMyDevice: true,
@@ -71,6 +72,10 @@ function cleanClientConfig(obj) {
   dto.logupload = "0";
   dto.clientClickLogUpload = "0";
   dto.isOpenClickCount = "0";
+  if (OPTS.HideBottomTabs) {
+    dto.marketHide = "1";
+    dto.caiFuHide = "1";
+  }
   obj.DTO = JSON.stringify(dto);
   return true;
 }
@@ -124,6 +129,12 @@ function cleanFuInter(obj) {
   }
   if (isPlainObj(obj["HomeFusion.fuchuangAdv_A8"])) {
     obj["HomeFusion.fuchuangAdv_A8"].advCntList = [];
+    changed = true;
+  }
+  if (OPTS.HideBottomTabs && isPlainObj(obj["HomeFusion.bottomLabel"])) {
+    // 置空第 3 栏（送话费/商城）与第 4 栏（权益），与原生未启用的 bottomTongtongKey:{} 保持一致
+    obj["HomeFusion.bottomLabel"].bottomMallKey = {};
+    obj["HomeFusion.bottomLabel"].bottomWealthKey = {};
     changed = true;
   }
   return changed;
@@ -187,15 +198,12 @@ function cleanQuery517Active(obj) {
 }
 
 function cleanExclusiveOffers(obj) {
-  if (!isPlainObj(obj) || !isPlainObj(obj.data)) return false;
+  if (!isPlainObj(obj)) return false;
+  // 返回非 0000 + data:null，避免空数组触发客户端回显本地缓存
   obj.cacheTime = "0";
-  const d = obj.data;
-  d.left = [];
-  d.right = [];
-  d.largeMarket = [];
-  d.title = "";
-  d.titleRed = "";
-  d.viceTitle = "";
+  obj.respCode = "9999";
+  obj.respMessage = "";
+  obj.data = null;
   return true;
 }
 
@@ -213,15 +221,13 @@ function cleanQueryOMO(obj) {
 }
 
 function cleanIndexWaterfall(obj) {
-  if (!isPlainObj(obj) || !isPlainObj(obj.data)) return false;
+  if (!isPlainObj(obj)) return false;
+  // 返回非 0000 + data:null，避免 pageList:[] 触发客户端拒绝覆盖本地缓存
   obj.cacheTime = "0";
-  obj.data.scoreSwitch = false;
-  if (isPlainObj(obj.data.liuCeDto)) {
-    obj.data.liuCeDto.pageList = [];
-    obj.data.liuCeDto.totalPages = "0";
-    return true;
-  }
-  return false;
+  obj.respCode = "9999";
+  obj.respMessage = "";
+  obj.data = null;
+  return true;
 }
 
 function cleanServiceReminder(obj) {
@@ -270,7 +276,6 @@ function cleanMyUnicomDate(obj) {
 function cleanMyNewUserInfo(obj) {
   if (!isPlainObj(obj) || !isPlainObj(obj.data)) return false;
   if (OPTS.HideMyBanner) {
-    // 整块隐藏「装宽带送12个月热门VIP / 宽带1000M / 套餐升级」横幅区，避免空数组触发客户端回显缓存
     obj.code = "9999";
     obj.data = null;
     obj.desc = "";
@@ -336,7 +341,6 @@ function cleanAggregateFloorConfig(obj) {
 function cleanMyDeviceInfo(obj) {
   if (!OPTS.HideMyDevice) return false;
   if (!isPlainObj(obj)) return false;
-  // 返回非 0000 且 data:null 防止客户端在 rightData 为空时回退渲染「大额直降/合约优惠/大牌新款」内置占位
   obj.code = "9999";
   obj.data = null;
   return true;

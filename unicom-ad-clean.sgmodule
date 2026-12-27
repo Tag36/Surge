@@ -1,8 +1,8 @@
 #!name=中国联通 App 净化
-#!desc=去除中国联通开屏广告、首页「附近 闪送」/弹窗/悬浮窗/顶栏营销动图/大促轮播/专属优惠/OMO卡片/底部瀑布流/热搜词、服务页营销位、「我的」页顶部推广横幅/我的设备/积分推广/钱包借钱与红点，并屏蔽埋点录屏上报
+#!desc=去除中国联通开屏广告、首页「附近 闪送」/弹窗/悬浮窗/顶栏营销动图/大促轮播/专属优惠/OMO卡片/底部瀑布流/热搜词、底栏第3/4项（送话费、权益）、服务页营销位、「我的」页顶部推广横幅/我的设备/积分推广/钱包借钱与红点，并屏蔽埋点录屏上报
 #!category=去广告
-#!arguments=HideNearbyTab:true,HideHomeTabs:true,HideMyBanner:true,HideMyWallet:true,HideMyDevice:true,HideMyPoints:true,HideReminder:false
-#!arguments-desc=中国联通净化自定义开关（true 隐藏，false 保留）：\nHideNearbyTab: 隐藏首页顶部「附近 闪送」\nHideHomeTabs: 隐藏首页中部「推荐/手机/团购/影视/短剧」购物频道栏\nHideMyBanner: 隐藏「我的」页顶部宽带/套餐升级横幅卡片\nHideMyWallet: 隐藏「我的」页钱包与借钱推广卡（设为 false 时仍会自动去掉借钱与红点）\nHideMyDevice: 隐藏「我的」页「我的设备 / 换机享补贴」卡片\nHideMyPoints: 整卡隐藏「我的」页「到期积分」推广卡片\nHideReminder: 隐藏首页所有服务提醒条（默认 false 保留真实流量余量提醒、仅去除营销推销）
+#!arguments=HideNearbyTab:true,HideHomeTabs:true,HideBottomTabs:true,HideMyBanner:true,HideMyWallet:true,HideMyDevice:true,HideMyPoints:true,HideReminder:false
+#!arguments-desc=中国联通净化自定义开关（true 隐藏，false 保留）：\nHideNearbyTab: 隐藏首页顶部「附近 闪送」\nHideHomeTabs: 隐藏首页中部「推荐/手机/团购/影视/短剧」购物频道栏\nHideBottomTabs: 隐藏底栏第 3 栏（送话费/商城）与第 4 栏（权益），仅留首页/服务/我的\nHideMyBanner: 隐藏「我的」页顶部宽带/套餐升级横幅卡片\nHideMyWallet: 隐藏「我的」页钱包与借钱推广卡（设为 false 时仍会自动去掉借钱与红点）\nHideMyDevice: 隐藏「我的」页「我的设备 / 换机享补贴」卡片\nHideMyPoints: 整卡隐藏「我的」页「到期积分」推广卡片\nHideReminder: 隐藏首页所有服务提醒条（默认 false 保留真实流量余量提醒、仅去除营销推销）
 
 [Rule]
 DOMAIN,smartad.10010.com,REJECT
@@ -12,7 +12,7 @@ DOMAIN,playback.newbuy.chinaunicom.cn,REJECT
 ^https://img\.client\.10010\.com/homepopup/index\.html _ reject
 
 [Script]
-Unicom-Ad-Clean = type=http-response,pattern="^https://(m\.client\.10010\.com/(mobileService/customer/(accountListData|getclientconfig)\.htm(\?|$)|mobileService/activity/homePopUpActivityNew\.htm(\?|$)|clientIndex/api/v1/index/(queryIndexCfig|queryIndexExclusiveOffers|queryOMO|queryIndexWaterfall)/|clientIndex/homefusion/fuInter(\?|$)|clientIndex/v1/api/(query517Active|serviceReminder)(\?|$)|mobileserviceNine/api/v1/(index/queryCfig|homeService/getServiceHomeMarketingBits)(\?|$)|mobileserviceimportant/customer/querySmartServicekhd\.htm(\?|$)|getDataFromService\?.*methodType=topAdGet|search_service/search/searchScrollWord(\?|$)|clientMyPage/v1/api/(getMyUnicomDate|newUserInfo|precisionKeyAndActivity|myPoints|aggregateFloorConfig|getDeviceInfo|myColorfulRingtone|myRecommend|copywritingAdvertisement|myWallet)(\?|$))|activity\.10010\.com/activityRecharge2026/pop/queryPopInfo(\?|$))",requires-body=true,max-size=-1,timeout=30,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/unicom-ad-clean.js?v=1.0.1,argument="HideNearbyTab={{{HideNearbyTab}}}&HideHomeTabs={{{HideHomeTabs}}}&HideMyBanner={{{HideMyBanner}}}&HideMyWallet={{{HideMyWallet}}}&HideMyDevice={{{HideMyDevice}}}&HideMyPoints={{{HideMyPoints}}}&HideReminder={{{HideReminder}}}"
+Unicom-Ad-Clean = type=http-response,pattern="^https://(m\.client\.10010\.com/(mobileService/customer/(accountListData|getclientconfig)\.htm(\?|$)|mobileService/activity/homePopUpActivityNew\.htm(\?|$)|clientIndex/api/v1/index/(queryIndexCfig|queryIndexExclusiveOffers|queryOMO|queryIndexWaterfall)/|clientIndex/homefusion/fuInter(\?|$)|clientIndex/v1/api/(query517Active|serviceReminder)(\?|$)|mobileserviceNine/api/v1/(index/queryCfig|homeService/getServiceHomeMarketingBits)(\?|$)|mobileserviceimportant/customer/querySmartServicekhd\.htm(\?|$)|getDataFromService\?.*methodType=topAdGet|search_service/search/searchScrollWord(\?|$)|clientMyPage/v1/api/(getMyUnicomDate|newUserInfo|precisionKeyAndActivity|myPoints|aggregateFloorConfig|getDeviceInfo|myColorfulRingtone|myRecommend|copywritingAdvertisement|myWallet)(\?|$))|activity\.10010\.com/activityRecharge2026/pop/queryPopInfo(\?|$))",requires-body=true,max-size=-1,timeout=30,script-path=https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/unicom-ad-clean.js?v=1.0.2,argument="HideNearbyTab={{{HideNearbyTab}}}&HideHomeTabs={{{HideHomeTabs}}}&HideBottomTabs={{{HideBottomTabs}}}&HideMyBanner={{{HideMyBanner}}}&HideMyWallet={{{HideMyWallet}}}&HideMyDevice={{{HideMyDevice}}}&HideMyPoints={{{HideMyPoints}}}&HideReminder={{{HideReminder}}}"
 
 [MITM]
 hostname = %APPEND% m.client.10010.com, img.client.10010.com, activity.10010.com
