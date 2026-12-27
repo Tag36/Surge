@@ -14,6 +14,7 @@ const STORE_KEY = "UNICOM_PURE_SETTINGS";
 const DEFAULT_OPTS = {
   EnableAdClean: true,
   HideNearbyTab: true,
+  HideHomeTopIcons: true,
   HideHomeTabs: true,
   HideHomeFeed: true,
   HideBottomTabs: true,
@@ -259,9 +260,10 @@ function cleanMyInfoHtml(html) {
     "var ITEMS=[" +
     "['EnableAdClean','净化总开关']," +
     "['HideNearbyTab','隐藏首页「附近 闪送」']," +
+    "['HideHomeTopIcons','隐藏首页右上角客服与签到']," +
     "['HideHomeTabs','隐藏首页购物频道栏']," +
     "['HideHomeFeed','隐藏首页底部推荐流']," +
-    "['HideBottomTabs','洗净底栏「送话费」图标']," +
+    "['HideBottomTabs','底栏改为「签到 / 通通客服」']," +
     "['HideMyBanner','隐藏「我的」宽带与升级横幅']," +
     "['HideMyDevice','隐藏「我的设备」卡片']," +
     "['HideMyPoints','隐藏「到期积分」卡片']," +
@@ -429,6 +431,11 @@ function cleanAccountListData(obj) {
   return changed;
 }
 
+const SIGNIN_TAB_URL =
+  "https://img.client.10010.com/SigininApp/index.html?cdncachetime=cdncachetime&channel=shouye&webViewNavIsHidden=webViewNavIsHidden#/";
+const KEFU_TAB_URL =
+  "https://cc.10010.com/cs/ccc/online/redirect/appRedirect.html";
+
 function cleanClientConfig(obj) {
   if (!isPlainObj(obj) || typeof obj.DTO !== "string") return false;
   const dto = safeParse(obj.DTO);
@@ -442,8 +449,7 @@ function cleanClientConfig(obj) {
   dto.clientClickLogUpload = "0";
   dto.isOpenClickCount = "0";
   if (OPTS.HideBottomTabs) {
-    dto.marketHide = "1";
-    dto.caiFuHide = "1";
+    dto.wealthPageUrl = KEFU_TAB_URL;
   }
   obj.DTO = JSON.stringify(dto);
   return true;
@@ -466,6 +472,12 @@ function cleanQueryIndexCfig(obj) {
   d.satisfiedSwitch = "0";
   d.userGuidSwitch = "0";
   d.guidPageOpenFlag = false;
+  if (OPTS.HideHomeTopIcons) {
+    d.signImg = "";
+    d.signedImg = "";
+    d.signDiffImg = "";
+    d.signUrl = "";
+  }
   if (OPTS.HideNearbyTab) {
     d.indexHeadTabOpenFlag = false;
     if (isPlainObj(d.indexHeadTab)) {
@@ -502,11 +514,76 @@ function cleanFuInter(obj) {
     changed = true;
   }
   if (OPTS.HideBottomTabs && isPlainObj(obj["HomeFusion.bottomLabel"])) {
-    obj["HomeFusion.bottomLabel"].bottomMallKey = {};
-    obj["HomeFusion.bottomLabel"].bottomWealthKey = {};
+    // 第 3 栏（商城）改为「签到」，第 4 栏（权益）改为「通通客服」，平齐样式 + 极简线性/联通红双态图标
+    obj["HomeFusion.bottomLabel"].bottomMallKey = {
+      bottomStartTime: "2025-01-01 00:00:00",
+      bottomEndTime: "2035-12-31 23:59:59",
+      isLoad: "1",
+      linkUrl: SIGNIN_TAB_URL,
+      miniProgramUrl: "",
+      pageType: "1",
+      bottomPicInfoVo: [
+        {
+          arrangementType: "0",
+          iconUrl: "https://img.client.10010.com/unicompure/tab_sign_unsel.png",
+          indexType: "0",
+          title: "签到",
+          typeName: "点击前",
+        },
+        {
+          arrangementType: "0",
+          iconUrl: "https://img.client.10010.com/unicompure/tab_sign_sel.png",
+          indexType: "1",
+          title: "签到",
+          typeName: "点击后",
+        },
+      ],
+    };
+    obj["HomeFusion.bottomLabel"].bottomWealthKey = {
+      bottomStartTime: "2025-01-01 00:00:00",
+      bottomEndTime: "2035-12-31 23:59:59",
+      isLoad: "1",
+      linkUrl: KEFU_TAB_URL,
+      miniProgramUrl: "",
+      pageType: "1",
+      bottomPicInfoVo: [
+        {
+          arrangementType: "0",
+          iconUrl: "https://img.client.10010.com/unicompure/tab_kefu_unsel.png",
+          indexType: "0",
+          title: "通通客服",
+          typeName: "点击前",
+        },
+        {
+          arrangementType: "0",
+          iconUrl: "https://img.client.10010.com/unicompure/tab_kefu_sel.png",
+          indexType: "1",
+          title: "通通客服",
+          typeName: "点击后",
+        },
+      ],
+    };
     changed = true;
   }
   return changed;
+}
+
+function cleanNavHome(obj) {
+  if (!OPTS.HideHomeTopIcons) return false;
+  if (!isPlainObj(obj) || !isPlainObj(obj.datas)) return false;
+  if (Array.isArray(obj.datas.homeTopMenuItems) && obj.datas.homeTopMenuItems.length > 0) {
+    // 去掉首页顶栏右上角的「通通/客服」与「签到」，保留搜索框内「扫一扫」
+    const filtered = obj.datas.homeTopMenuItems.filter((item) => {
+      if (!isPlainObj(item)) return false;
+      const name = String(item.menuName || "").trim();
+      return name !== "通通" && name !== "签到" && name !== "客服";
+    });
+    if (filtered.length !== obj.datas.homeTopMenuItems.length) {
+      obj.datas.homeTopMenuItems = filtered;
+      return true;
+    }
+  }
+  return false;
 }
 
 function cleanNineQueryCfig(obj) {
@@ -519,6 +596,12 @@ function cleanNineQueryCfig(obj) {
     d.signedImg = "";
     d.signUrl = "";
     d.pageListItem = null;
+    changed = true;
+  }
+  if (OPTS.HideHomeTopIcons && isPlainObj(d.wifiVo)) {
+    d.wifiVo.indexOpenFlag = false;
+    d.wifiVo.indexIcon = "";
+    d.wifiVo.indexLink = "";
     changed = true;
   }
   return changed;
@@ -787,6 +870,8 @@ function cleanMyWallet(obj) {
     modified = cleanQueryIndexCfig(obj);
   } else if (/\/clientIndex\/homefusion\/fuInter(\?|$)/.test(url)) {
     modified = cleanFuInter(obj);
+  } else if (/\/clientIndex\/v1\/api\/navHome(\?|$)/.test(url)) {
+    modified = cleanNavHome(obj);
   } else if (/\/mobileserviceNine\/api\/v1\/index\/queryCfig(\?|$)/.test(url)) {
     modified = cleanNineQueryCfig(obj);
   } else if (/\/getDataFromService\?.*methodType=topAdGet/.test(url)) {
