@@ -5,38 +5,27 @@
  *  - 去除开屏广告、首页「附近 闪送」/弹窗/悬浮窗/顶栏营销动图/大促轮播/专属优惠/OMO卡片/底部瀑布流与兜底卡片/热搜词
  *  - 还原底栏第 3 栏「送话费」广告图标为干净的「商城」图标
  *  - 去除服务页营销位
- *  - 净化「我的」页：保留「我的套餐/家庭/副卡/合约/云盘」与「我的订单」，彻底隐藏「装宽带送12个月VIP」、右侧「套餐升级」、「我的设备」含兜底手机、「到期积分」、「我的钱包/借钱」与红点
+ *  - 净化「我的」页：保留「我的套餐/家庭/副卡/合约/云盘」与「我的订单」，彻底隐藏「装宽带」横幅、右侧「套餐升级」、「我的设备」、底部两排推广图标、「到期积分」、「我的钱包/借钱」与红点
+ *  - 内置「我的 → 净化设置」可视化开关面板，实时持久化至 Surge 本地存储
  */
 
-const SCRIPT_NAME = "Unicom-Ad-Clean";
+const STORE_KEY = "UNICOM_PURE_SETTINGS";
 
-function parseArgs(raw) {
-  const opts = {
-    HideNearbyTab: true,
-    HideHomeTabs: true,
-    HideHomeFeed: true,
-    HideBottomTabs: true,
-    HideMyBanner: true,
-    HideMyWallet: true,
-    HideMyDevice: true,
-    HideMyPoints: true,
-    HideMyGrid: false,
-    HideReminder: false,
-  };
-  if (typeof raw !== "string" || !raw.trim()) return opts;
-  raw.split("&").forEach((pair) => {
-    const idx = pair.indexOf("=");
-    if (idx <= 0) return;
-    const k = decodeURIComponent(pair.slice(0, idx).trim());
-    const v = decodeURIComponent(pair.slice(idx + 1).trim()).toLowerCase();
-    if (!(k in opts)) return;
-    if (v === "true" || v === "1" || v === "yes") opts[k] = true;
-    else if (v === "false" || v === "0" || v === "no") opts[k] = false;
-  });
-  return opts;
-}
+const DEFAULT_OPTS = {
+  EnableAdClean: true,
+  HideNearbyTab: true,
+  HideHomeTabs: true,
+  HideHomeFeed: true,
+  HideBottomTabs: true,
+  HideMyBanner: true,
+  HideMyWallet: true,
+  HideMyDevice: true,
+  HideMyPoints: true,
+  HideMyGrid: true,
+  HideReminder: false,
+};
 
-const OPTS = parseArgs(typeof $argument === "string" ? $argument : "");
+const OPT_KEYS = Object.keys(DEFAULT_OPTS);
 
 function safeParse(str) {
   try {
@@ -48,6 +37,117 @@ function safeParse(str) {
 
 function isPlainObj(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+function toBool(v) {
+  if (typeof v === "boolean") return v;
+  const s = String(v).trim().toLowerCase();
+  if (s === "true" || s === "1" || s === "yes") return true;
+  if (s === "false" || s === "0" || s === "no") return false;
+  return null;
+}
+
+function parseArgs(raw) {
+  const opts = Object.assign({}, DEFAULT_OPTS);
+  if (typeof raw !== "string" || !raw.trim()) return opts;
+  raw.split("&").forEach((pair) => {
+    const idx = pair.indexOf("=");
+    if (idx <= 0) return;
+    const k = decodeURIComponent(pair.slice(0, idx).trim());
+    const v = toBool(decodeURIComponent(pair.slice(idx + 1).trim()));
+    if (k in opts && v !== null) opts[k] = v;
+  });
+  return opts;
+}
+
+function readStoredSettings() {
+  try {
+    if (typeof $persistentStore === "undefined" || !$persistentStore || typeof $persistentStore.read !== "function") {
+      return null;
+    }
+    const raw = $persistentStore.read(STORE_KEY);
+    if (!raw) return null;
+    const parsed = safeParse(raw);
+    return isPlainObj(parsed) ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeStoredSettings(data) {
+  try {
+    if (typeof $persistentStore === "undefined" || !$persistentStore || typeof $persistentStore.write !== "function") {
+      return { ok: false, err: "当前客户端不支持本地存储" };
+    }
+    const serialized = JSON.stringify(data);
+    const written = $persistentStore.write(serialized, STORE_KEY);
+    if (written === false) {
+      return { ok: false, err: "存储写入返回false" };
+    }
+    const verify = $persistentStore.read(STORE_KEY);
+    if (verify !== serialized) {
+      return { ok: false, err: "回读校验失败" };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, err: "存储异常: " + (e && e.message ? e.message : String(e)) };
+  }
+}
+
+function loadEffectiveOpts() {
+  const merged = parseArgs(typeof $argument === "string" ? $argument : "");
+  const saved = readStoredSettings();
+  if (saved) {
+    OPT_KEYS.forEach((k) => {
+      const b = toBool(saved[k]);
+      if (b !== null) merged[k] = b;
+    });
+  }
+  return merged;
+}
+
+const OPTS = loadEffectiveOpts();
+
+function jsonResp(status, payload) {
+  return {
+    response: {
+      status: status || 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+      },
+      body: JSON.stringify(payload),
+    },
+  };
+}
+
+function handleSettingsRequest(url) {
+  if (/\/unicompure\/reset(\?|$)/.test(url)) {
+    const defaults = parseArgs(typeof $argument === "string" ? $argument : "");
+    const res = writeStoredSettings(defaults);
+    if (!res.ok) return $done(jsonResp(200, { ok: false, err: res.err }));
+    return $done(jsonResp(200, { ok: true, opts: defaults }));
+  }
+
+  if (/\/unicompure\/save(\?|$)/.test(url)) {
+    const rawBody = ($request && $request.body) || "";
+    const incoming = safeParse(rawBody);
+    if (!isPlainObj(incoming)) {
+      return $done(jsonResp(200, { ok: false, err: "未收到有效参数" }));
+    }
+    const next = loadEffectiveOpts();
+    OPT_KEYS.forEach((k) => {
+      if (k in incoming) {
+        const b = toBool(incoming[k]);
+        if (b !== null) next[k] = b;
+      }
+    });
+    const res = writeStoredSettings(next);
+    if (!res.ok) return $done(jsonResp(200, { ok: false, err: res.err }));
+    return $done(jsonResp(200, { ok: true, opts: next }));
+  }
+
+  return $done({});
 }
 
 function buildNoCacheHeaders(origHeaders) {
@@ -79,9 +179,7 @@ function injectIntoHead(html, snippet) {
 }
 
 function cleanHomeJingxuanHtml(html) {
-  if (!OPTS.HideHomeFeed || typeof html !== "string") return null;
-  // 隐藏 homejingxuan12（首页底部「优选好货/办副卡/亲友靓号/12GB流量/今日特惠」及客户端内置兜底卡片）
-  // 保留 JS 运行以便 ListenWebViewHeight 上报 height=0 收起整个 WebView 区域
+  if (!OPTS.EnableAdClean || !OPTS.HideHomeFeed || typeof html !== "string") return null;
   const style =
     '<style id="unicom-pure-home">' +
     "#loadmon,#app{display:none!important;height:0!important;overflow:hidden!important}" +
@@ -92,43 +190,157 @@ function cleanHomeJingxuanHtml(html) {
 
 function cleanMyInfoHtml(html) {
   if (typeof html !== "string") return null;
-  const cssRules = [];
-  if (OPTS.HideMyBanner) {
-    // 保留「我的套餐」+「家庭/副卡/合约/云盘」并铺满整行，精准隐藏底部「装宽带」横幅与右侧「套餐升级」
-    cssRules.push(
-      "#myPackage .screenTypeDiv,#myPackage .new12-box>:not(.box-left){display:none!important}",
-      "#myPackage .new12-box .box-left{max-width:100%!important;width:100%!important;flex:1!important}",
-      "#myPackage .detail-box .detail-top-box{width:100%!important;margin-right:0!important}"
-    );
-  }
 
-  const jsFlags = JSON.stringify({
-    hideDevice: OPTS.HideMyDevice,
-    hideGrid: OPTS.HideMyGrid,
-  });
+  const baseCss =
+    "#unicom-pure-entry{" +
+    "margin:12px 12px 0;padding:14px 16px;background:#fff;border-radius:12px;" +
+    "display:flex;align-items:center;justify-content:space-between;" +
+    "box-shadow:0 1px 4px rgba(0,0,0,.04);cursor:pointer;-webkit-tap-highlight-color:transparent;" +
+    "font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;box-sizing:border-box}" +
+    "#unicom-pure-entry .up-l{display:flex;align-items:center;gap:10px}" +
+    "#unicom-pure-entry .up-ic{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#e60012,#ff5252);" +
+    "display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:700;flex-shrink:0}" +
+    "#unicom-pure-entry .up-t{font-size:15px;font-weight:600;color:#222}" +
+    "#unicom-pure-entry .up-r{font-size:16px;color:#b5b5b5;font-weight:500}" +
+    "#unicom-pure-mask{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);" +
+    "display:none;align-items:flex-end;justify-content:center;" +
+    "font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}" +
+    "#unicom-pure-mask.show{display:flex}" +
+    "#unicom-pure-sheet{width:100%;max-height:86vh;background:#f5f5f7;border-radius:18px 18px 0 0;" +
+    "display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}" +
+    "#unicom-pure-sheet .up-hd{display:flex;align-items:center;justify-content:space-between;" +
+    "padding:14px 16px;background:#fff;border-bottom:1px solid #ececef}" +
+    "#unicom-pure-sheet .up-hd-t{font-size:16px;font-weight:600;color:#111}" +
+    "#unicom-pure-sheet .up-hd-x{font-size:22px;line-height:1;color:#888;padding:0 4px;border:0;background:none}" +
+    "#unicom-pure-sheet .up-bd{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px 20px}" +
+    "#unicom-pure-sheet .up-grp{background:#fff;border-radius:12px;overflow:hidden;margin-bottom:12px}" +
+    "#unicom-pure-sheet .up-row{display:flex;align-items:center;justify-content:space-between;" +
+    "padding:13px 14px;border-bottom:1px solid #f2f2f5;font-size:15px;color:#222}" +
+    "#unicom-pure-sheet .up-row:last-child{border-bottom:0}" +
+    "#unicom-pure-sheet .up-sw{position:relative;width:48px;height:28px;flex-shrink:0}" +
+    "#unicom-pure-sheet .up-sw input{opacity:0;width:0;height:0;position:absolute}" +
+    "#unicom-pure-sheet .up-sl{position:absolute;inset:0;background:#d9d9de;border-radius:28px;transition:.2s}" +
+    "#unicom-pure-sheet .up-sl:before{content:'';position:absolute;width:24px;height:24px;left:2px;top:2px;" +
+    "background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:.2s}" +
+    "#unicom-pure-sheet .up-sw input:checked+.up-sl{background:#34c759}" +
+    "#unicom-pure-sheet .up-sw input:checked+.up-sl:before{transform:translateX(20px)}" +
+    "#unicom-pure-sheet .up-ft{display:flex;gap:10px;padding:4px 0 12px}" +
+    "#unicom-pure-sheet .up-btn{flex:1;height:44px;border-radius:11px;border:0;font-size:15px;font-weight:600}" +
+    "#unicom-pure-sheet .up-btn-save{background:#e60012;color:#fff}" +
+    "#unicom-pure-sheet .up-btn-reset{background:#fff;color:#333;border:1px solid #dcdce0}" +
+    "#unicom-pure-toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100000;" +
+    "background:rgba(20,20,20,.88);color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;" +
+    "display:none;max-width:80vw;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}";
 
-  // 监听 .mypage 动态挂载，隐藏自带内置兜底的「我的设备」、可选 10 图标推广格，以及「我的订单」右上角「流量套餐/领话费」链接
+  const bannerCss =
+    "#myPackage .screenTypeDiv,#myPackage .new12-box>:not(.box-left){display:none!important}" +
+    "#myPackage .new12-box .box-left{max-width:100%!important;width:100%!important;flex:1!important}" +
+    "#myPackage .detail-box .detail-top-box{width:100%!important;margin-right:0!important}";
+
+  const initialOptsJson = JSON.stringify(OPTS);
+  const bannerCssJson = JSON.stringify(bannerCss);
+
   const script =
     "<script>(function(){" +
-    "var cfg=" + jsFlags + ";" +
+    "var opts=" + initialOptsJson + ";" +
+    "var BANNER_CSS=" + bannerCssJson + ";" +
+    "var ITEMS=[" +
+    "['EnableAdClean','净化总开关']," +
+    "['HideNearbyTab','隐藏首页「附近 闪送」']," +
+    "['HideHomeTabs','隐藏首页购物频道栏']," +
+    "['HideHomeFeed','隐藏首页底部推荐流']," +
+    "['HideBottomTabs','洗净底栏「送话费」图标']," +
+    "['HideMyBanner','隐藏「我的」宽带与升级横幅']," +
+    "['HideMyDevice','隐藏「我的设备」卡片']," +
+    "['HideMyPoints','隐藏「到期积分」卡片']," +
+    "['HideMyWallet','隐藏「我的钱包」卡片']," +
+    "['HideMyGrid','隐藏「我的」两排推广图标']," +
+    "['HideReminder','隐藏首页全部服务提醒']" +
+    "];" +
+    "function syncBannerStyle(){" +
+    "var st=document.getElementById('unicom-pure-banner-css');" +
+    "if(opts.EnableAdClean&&opts.HideMyBanner){" +
+    "if(!st){st=document.createElement('style');st.id='unicom-pure-banner-css';st.textContent=BANNER_CSS;(document.head||document.documentElement).appendChild(st);}" +
+    "}else if(st&&st.parentNode){st.parentNode.removeChild(st);}" +
+    "}" +
+    "function showToast(msg){" +
+    "var t=document.getElementById('unicom-pure-toast');" +
+    "if(!t){t=document.createElement('div');t.id='unicom-pure-toast';document.body.appendChild(t);}" +
+    "t.textContent=msg;t.style.display='block';" +
+    "clearTimeout(t._tm);t._tm=setTimeout(function(){t.style.display='none';},2200);" +
+    "}" +
+    "function ensureModal(){" +
+    "var mask=document.getElementById('unicom-pure-mask');" +
+    "if(mask)return mask;" +
+    "mask=document.createElement('div');mask.id='unicom-pure-mask';" +
+    "var rows='';" +
+    "for(var i=0;i<ITEMS.length;i++){" +
+    "var k=ITEMS[i][0],label=ITEMS[i][1];" +
+    "rows+='<div class=\"up-row\"><span>'+label+'</span><label class=\"up-sw\"><input type=\"checkbox\" data-k=\"'+k+'\"><span class=\"up-sl\"></span></label></div>';" +
+    "}" +
+    "mask.innerHTML='<div id=\"unicom-pure-sheet\">'+" +
+    "'<div class=\"up-hd\"><span class=\"up-hd-t\">中国联通 · 净化设置</span><button class=\"up-hd-x\" type=\"button\">×</button></div>'+" +
+    "'<div class=\"up-bd\"><div class=\"up-grp\">'+rows+'</div>'+" +
+    "'<div class=\"up-ft\"><button class=\"up-btn up-btn-reset\" type=\"button\">恢复默认</button><button class=\"up-btn up-btn-save\" type=\"button\">保存设置</button></div>'+" +
+    "'</div></div>';" +
+    "mask.addEventListener('click',function(ev){if(ev.target===mask)mask.classList.remove('show');});" +
+    "mask.querySelector('.up-hd-x').addEventListener('click',function(){mask.classList.remove('show');});" +
+    "mask.querySelector('.up-btn-save').addEventListener('click',function(){" +
+    "var next={};var inputs=mask.querySelectorAll('input[data-k]');" +
+    "for(var i=0;i<inputs.length;i++)next[inputs[i].getAttribute('data-k')]=!!inputs[i].checked;" +
+    "fetch('/unicompure/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)})" +
+    ".then(function(r){return r.json();})" +
+    ".then(function(d){" +
+    "if(d&&d.ok){opts=d.opts||next;syncBannerStyle();sweep();mask.classList.remove('show');showToast('已保存，重启联通后全部生效');}" +
+    "else{showToast('保存失败：'+((d&&d.err)||'未知错误'));}" +
+    "}).catch(function(e){showToast('保存失败：'+(e&&e.message?e.message:'请求异常'));});" +
+    "});" +
+    "mask.querySelector('.up-btn-reset').addEventListener('click',function(){" +
+    "fetch('/unicompure/reset',{method:'POST'})" +
+    ".then(function(r){return r.json();})" +
+    ".then(function(d){" +
+    "if(d&&d.ok){opts=d.opts||opts;syncModal();syncBannerStyle();sweep();mask.classList.remove('show');showToast('已恢复默认，重启联通生效');}" +
+    "else{showToast('重置失败：'+((d&&d.err)||'未知错误'));}" +
+    "}).catch(function(e){showToast('重置失败：'+(e&&e.message?e.message:'请求异常'));});" +
+    "});" +
+    "document.body.appendChild(mask);" +
+    "return mask;" +
+    "}" +
+    "function syncModal(){" +
+    "var mask=ensureModal();var inputs=mask.querySelectorAll('input[data-k]');" +
+    "for(var i=0;i<inputs.length;i++){var k=inputs[i].getAttribute('data-k');inputs[i].checked=!!opts[k];}" +
+    "}" +
+    "function openSettings(){syncModal();ensureModal().classList.add('show');}" +
+    "function ensureEntry(root){" +
+    "if(document.getElementById('unicom-pure-entry'))return;" +
+    "var card=document.createElement('div');card.id='unicom-pure-entry';" +
+    "card.innerHTML='<div class=\"up-l\"><span class=\"up-ic\">净</span><span class=\"up-t\">净化设置</span></div><span class=\"up-r\">›</span>';" +
+    "card.addEventListener('click',openSettings);" +
+    "root.appendChild(card);" +
+    "}" +
     "function sweep(){" +
+    "syncBannerStyle();" +
     "var root=document.querySelector('.mypage');if(!root)return;" +
+    "ensureEntry(root);" +
+    "var on=!!opts.EnableAdClean;" +
     "var kids=root.children;" +
     "for(var i=0;i<kids.length;i++){" +
-    "var el=kids[i];if(!el||el.id==='myPackage')continue;" +
+    "var el=kids[i];if(!el||el.id==='myPackage'||el.id==='unicom-pure-entry')continue;" +
     "var txt=(el.innerText||'');" +
-    "if(cfg.hideDevice&&(txt.indexOf('我的设备')!==-1||txt.indexOf('换机享补贴')!==-1)){" +
-    "el.style.setProperty('display','none','important');continue;" +
+    "if(txt.indexOf('我的设备')!==-1||txt.indexOf('换机享补贴')!==-1){" +
+    "if(on&&opts.HideMyDevice){el.style.setProperty('display','none','important');}else{el.style.removeProperty('display');}" +
+    "continue;" +
     "}" +
-    "if(cfg.hideGrid&&(txt.indexOf('享数码好物')!==-1||txt.indexOf('1元1GB')!==-1||txt.indexOf('积分兑好物')!==-1)){" +
-    "el.style.setProperty('display','none','important');continue;" +
+    "if(txt.indexOf('享数码好物')!==-1||txt.indexOf('1元1GB')!==-1||txt.indexOf('积分兑好物')!==-1||(txt.indexOf('宽带办理')!==-1&&txt.indexOf('选靓号')!==-1)){" +
+    "if(on&&opts.HideMyGrid){el.style.setProperty('display','none','important');}else{el.style.removeProperty('display');}" +
+    "continue;" +
     "}" +
     "if(txt.indexOf('我的订单')!==-1){" +
     "var nodes=el.querySelectorAll('div,span,a,p');" +
     "for(var j=0;j<nodes.length;j++){" +
     "var t=(nodes[j].textContent||'').replace(/\\s+/g,'');" +
-    "if((t==='流量套餐'||t==='领话费'||t==='流量套餐>'||t==='领话费>')&&nodes[j].children.length<=2){" +
-    "nodes[j].style.setProperty('display','none','important');" +
+    "if(/^(流量套餐|领话费|领会员|领福利|送会员|送话费|话费券|优惠券|特惠套餐)>?$/.test(t)&&nodes[j].children.length<=2){" +
+    "if(on){nodes[j].style.setProperty('display','none','important');}else{nodes[j].style.removeProperty('display');}" +
     "}" +
     "}" +
     "}" +
@@ -140,7 +352,11 @@ function cleanMyInfoHtml(html) {
     "setTimeout(sweep,300);setTimeout(sweep,1000);" +
     "})();</script>";
 
-  const style = cssRules.length ? '<style id="unicom-pure-my">' + cssRules.join("") + "</style>" : "";
+  const initialBannerStyle =
+    OPTS.EnableAdClean && OPTS.HideMyBanner
+      ? '<style id="unicom-pure-banner-css">' + bannerCss + "</style>"
+      : "";
+  const style = '<style id="unicom-pure-base">' + baseCss + "</style>" + initialBannerStyle;
   return injectIntoHead(html, style + script);
 }
 
@@ -373,8 +589,6 @@ function cleanMyUnicomDate(obj) {
 
 function cleanMyNewUserInfo(obj) {
   if (!isPlainObj(obj) || !isPlainObj(obj.data)) return false;
-  // 保持 code:"0000" 与 userInfoData 完整，确保「我的套餐/家庭/副卡/合约/云盘」实时更新；
-  // 底部「装宽带」横幅与右侧「套餐升级」已由 myinfo12/index.html 注入 CSS 精准隐藏（绕开客户端兜底逻辑）
   const d = obj.data;
   let changed = false;
   if (isPlainObj(d.userInfoData) && d.userInfoData.trafficVo) {
@@ -385,6 +599,7 @@ function cleanMyNewUserInfo(obj) {
 }
 
 function cleanPrecisionKeyAndActivity(obj) {
+  if (!OPTS.HideMyGrid) return false;
   if (!isPlainObj(obj) || !isPlainObj(obj.data)) return false;
   if (Array.isArray(obj.data.goods) && obj.data.goods.length > 0) {
     obj.data.goods = [];
@@ -466,19 +681,34 @@ function cleanMyWallet(obj) {
 
 (function main() {
   const url = ($request && $request.url) || "";
-  const body = ($response && $response.body) || "";
-  if (!url || !body) return $done({});
+  if (!url) return $done({});
 
-  // HTML 页面级净化（绕开 Vue 客户端写死兜底卡片）
-  if (/^https:\/\/img\.client\.10010\.com\/homejingxuan12\/index\.html(\?|$)/.test(url)) {
-    const out = cleanHomeJingxuanHtml(body);
+  // 1. 内置「净化设置」保存/重置接口（http-request）
+  if (typeof $response === "undefined" || !$response) {
+    if (/^https:\/\/img\.client\.10010\.com\/unicompure\/(save|reset)(\?|$)/.test(url)) {
+      return handleSettingsRequest(url);
+    }
+    return $done({});
+  }
+
+  const body = $response.body || "";
+  if (!body) return $done({});
+
+  // 2. 「我的」页面 HTML（即使关闭净化总开关也保留「净化设置」入口，确保随时能重新开启）
+  if (/^https:\/\/img\.client\.10010\.com\/myinfo12\/index\.html(\?|$)/.test(url)) {
+    const out = cleanMyInfoHtml(body);
     if (out) {
       return $done({ headers: buildNoCacheHeaders($response.headers), body: out });
     }
     return $done({});
   }
-  if (/^https:\/\/img\.client\.10010\.com\/myinfo12\/index\.html(\?|$)/.test(url)) {
-    const out = cleanMyInfoHtml(body);
+
+  // 总开关关闭时放行其余全部响应
+  if (!OPTS.EnableAdClean) return $done({});
+
+  // 3. 首页精选 HTML
+  if (/^https:\/\/img\.client\.10010\.com\/homejingxuan12\/index\.html(\?|$)/.test(url)) {
+    const out = cleanHomeJingxuanHtml(body);
     if (out) {
       return $done({ headers: buildNoCacheHeaders($response.headers), body: out });
     }
