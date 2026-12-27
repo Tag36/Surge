@@ -700,13 +700,24 @@ function cmInjectSettingsEntry(areas) {
   var changed = false;
   areas.forEach(function (area) {
     if (!area || !Array.isArray(area.moduleList)) return;
-    if (String(area.areaId || "") !== "20260104006" && !/我的服务/.test(String(area.areaName || ""))) return;
+    var aid = String(area.areaId || "");
+    if (aid !== "20260104006" && aid !== "20230721018" && !/我的服务/.test(String(area.areaName || ""))) return;
     var mod = null;
     for (var i = 0; i < area.moduleList.length; i++) {
       var m = area.moduleList[i];
       if (m && String(m.moduleId || "") === "msiconmd" && Array.isArray(m.adverList) && m.adverList.length) {
         mod = m;
         break;
+      }
+    }
+    if (!mod) {
+      for (var fi = 0; fi < area.moduleList.length; fi++) {
+        var fm = area.moduleList[fi];
+        if (fm && Array.isArray(fm.adverList) && fm.adverList.length >= 4 &&
+            fm.adverList.some(function (x) { return x && (x.linkUrl || x.actionUrl || x.vLinkUrl); })) {
+          mod = fm;
+          break;
+        }
       }
     }
     if (!mod) return;
@@ -876,15 +887,23 @@ function cmHandleSettingsPage() {
         hasAny = true;
       }
     });
-    if (!hasAny) return cmReply(400, "application/json; charset=utf-8", '{"ok":false}');
+    if (!hasAny) return cmReply(400, "application/json; charset=utf-8", '{"ok":false,"err":"未收到参数"}');
+    var hasStore = (typeof $persistentStore !== "undefined") || (typeof $prefs !== "undefined");
+    if (!hasStore) return cmReply(400, "application/json; charset=utf-8", '{"ok":false,"err":"当前客户端不支持本地存储"}');
     var payload = JSON.stringify(clean);
-    cmStoreWrite(payload, CM_SETTINGS_KEY);
+    var wrote = cmStoreWrite(payload, CM_SETTINGS_KEY);
     var ok = true;
+    var err = "";
     try {
-      var check = JSON.parse(cmStoreRead(CM_SETTINGS_KEY) || "null");
+      var rawCheck = cmStoreRead(CM_SETTINGS_KEY);
+      var check = typeof rawCheck === "string" ? JSON.parse(rawCheck || "null") : (rawCheck && typeof rawCheck === "object" ? rawCheck : null);
       ok = !!check && ALL_KEYS.every(function (k) { return !(k in clean) || Number(check[k]) === clean[k]; });
-    } catch (e) { ok = false; }
-    return cmReply(ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify({ ok: ok, cur: clean }));
+      if (!ok) err = wrote ? "回读校验失败" : "存储写入返回false";
+    } catch (e) {
+      ok = false;
+      err = "存储异常";
+    }
+    return cmReply(ok ? 200 : 400, "application/json; charset=utf-8", JSON.stringify({ ok: ok, err: err, cur: clean }));
   }
 
   if (/\/cmccpure\/reset(?:\?|$)/.test(url)) {
@@ -928,9 +947,9 @@ function cmHandleSettingsPage() {
     'var clr=document.createElement("button");clr.className="danger-btn";clr.textContent="清空已保存签到账号";var ca=0;clr.onclick=function(){if(!ca){ca=1;clr.textContent="再点一次确认清空";setTimeout(function(){ca=0;clr.textContent="清空已保存签到账号"},2500);return}' +
     'fetch("/cmccpure/clear_sign?_t="+Date.now()).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){toast("已清空签到账号");setTimeout(function(){location.replace("/cmccpure/settings?_t="+Date.now())},700)}else{toast("清空失败")}}).catch(function(){toast("清空失败")})};ac.appendChild(clr)}app.appendChild(ac)}})}' +
     'renderGroups();' +
-    'function toast(m){var t=document.getElementById("toast");t.textContent=m;t.style.display="block";setTimeout(function(){t.style.display="none"},1800)}' +
+    'function toast(m){var t=document.getElementById("toast");t.textContent=m;t.style.display="block";setTimeout(function(){t.style.display="none"},2200)}' +
     'document.getElementById("save").onclick=function(){KEYS.forEach(function(k){if(CBS[k])V[k]=CBS[k].checked?1:0});var qs=KEYS.map(function(k){return encodeURIComponent(k)+"="+(V[k]?1:0)}).join("&")+"&_t="+Date.now();' +
-    'fetch("/cmccpure/save?"+qs,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(V)}).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){toast("已保存，划掉重开中国移动生效")}else{toast("保存失败")}}).catch(function(){toast("保存失败：请检查 Surge MITM 与脚本")})};' +
+    'fetch("/cmccpure/save?"+qs,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(V)}).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){toast("已保存，划掉重开中国移动生效")}else{toast("保存失败"+(j&&j.err?"："+j.err:""))}}).catch(function(){toast("保存失败：请检查 Surge MITM 与脚本")})};' +
     'var armed=0;document.getElementById("reset").onclick=function(){var b=this;if(!armed){armed=1;b.textContent="再点一次确认";setTimeout(function(){armed=0;b.textContent="恢复默认"},2500);return}' +
     'fetch("/cmccpure/reset?_t="+Date.now()).then(function(r){return r.json()}).then(function(j){if(j&&j.ok){toast("已恢复默认，重开生效");setTimeout(function(){location.replace("/cmccpure/settings?_t="+Date.now())},700)}else{toast("恢复默认失败")}}).catch(function(){toast("恢复默认失败")})};' +
     '</script></body></html>';
