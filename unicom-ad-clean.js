@@ -433,8 +433,8 @@ function cleanAccountListData(obj) {
 
 const SIGNIN_TAB_URL =
   "https://img.client.10010.com/SigininApp/index.html?cdncachetime=cdncachetime&channel=shouye&webViewNavIsHidden=webViewNavIsHidden#/";
-const KEFU_TAB_URL =
-  "https://cc.10010.com/cs/ccc/online/redirect/appRedirect.html";
+const KEFU_MINI_URL =
+  "https://edop_unicom?appid=edop_unicom_3652df63&publishType=2&path=index.html";
 
 function cleanClientConfig(obj) {
   if (!isPlainObj(obj) || typeof obj.DTO !== "string") return false;
@@ -448,9 +448,6 @@ function cleanClientConfig(obj) {
   dto.logupload = "0";
   dto.clientClickLogUpload = "0";
   dto.isOpenClickCount = "0";
-  if (OPTS.HideBottomTabs) {
-    dto.wealthPageUrl = KEFU_TAB_URL;
-  }
   obj.DTO = JSON.stringify(dto);
   return true;
 }
@@ -514,7 +511,7 @@ function cleanFuInter(obj) {
     changed = true;
   }
   if (OPTS.HideBottomTabs && isPlainObj(obj["HomeFusion.bottomLabel"])) {
-    // 第 3 栏（商城）改为「签到」，第 4 栏（权益）改为「通通客服」，平齐样式 + 极简线性/联通红双态图标
+    // 第 3 栏（商城）改为「签到」，第 4 栏（权益）改为「通通客服」（官方 edop_unicom_3652df63 小程序）
     obj["HomeFusion.bottomLabel"].bottomMallKey = {
       bottomStartTime: "2025-01-01 00:00:00",
       bottomEndTime: "2035-12-31 23:59:59",
@@ -525,14 +522,14 @@ function cleanFuInter(obj) {
       bottomPicInfoVo: [
         {
           arrangementType: "0",
-          iconUrl: "https://img.client.10010.com/unicompure/tab_sign_unsel.png",
+          iconUrl: "https://img.client.10010.com/unicompure/tab_sign_unsel.png?v=2",
           indexType: "0",
           title: "签到",
           typeName: "点击前",
         },
         {
           arrangementType: "0",
-          iconUrl: "https://img.client.10010.com/unicompure/tab_sign_sel.png",
+          iconUrl: "https://img.client.10010.com/unicompure/tab_sign_sel.png?v=2",
           indexType: "1",
           title: "签到",
           typeName: "点击后",
@@ -543,20 +540,20 @@ function cleanFuInter(obj) {
       bottomStartTime: "2025-01-01 00:00:00",
       bottomEndTime: "2035-12-31 23:59:59",
       isLoad: "1",
-      linkUrl: KEFU_TAB_URL,
-      miniProgramUrl: "",
-      pageType: "1",
+      linkUrl: KEFU_MINI_URL,
+      miniProgramUrl: KEFU_MINI_URL,
+      pageType: "2",
       bottomPicInfoVo: [
         {
           arrangementType: "0",
-          iconUrl: "https://img.client.10010.com/unicompure/tab_kefu_unsel.png",
+          iconUrl: "https://img.client.10010.com/unicompure/tab_kefu_unsel.png?v=2",
           indexType: "0",
           title: "通通客服",
           typeName: "点击前",
         },
         {
           arrangementType: "0",
-          iconUrl: "https://img.client.10010.com/unicompure/tab_kefu_sel.png",
+          iconUrl: "https://img.client.10010.com/unicompure/tab_kefu_sel.png?v=2",
           indexType: "1",
           title: "通通客服",
           typeName: "点击后",
