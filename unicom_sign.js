@@ -516,11 +516,7 @@ async function runAccount(acc, index) {
   const intJson = safeParse(intRes.body);
   const days = contData.continueCountCur || contData.continueCount || "";
   if (days) {
-    let dayText = `连签 ${days} 天`;
-    if (contData.keepDays && contData.keepDesc) {
-      dayText += `（再签 ${contData.keepDays} 天领 ${contData.keepDesc}）`;
-    }
-    notes.push(dayText);
+    notes.push(`连签 ${days} 天`);
   }
   if (isPlainObj(telJson) && telJson.status === "0000" && isPlainObj(telJson.data) && telJson.data.telephone !== undefined) {
     notes.push(`红包 ${telJson.data.telephone} 元`);
@@ -579,6 +575,6 @@ const CAPTURE_URL_RE =
   // 回写续期后的新 Cookie
   saveAccounts(accounts);
 
-  $notification.post(NOTIFY_TITLE, `共处理 ${accounts.length} 个账号`, lines.join("\n"));
+  $notification.post(NOTIFY_TITLE, "", lines.join("\n"));
   return $done();
 })();
