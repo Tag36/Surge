@@ -1,0 +1,10 @@
+{
+  "name": "中国移动 · 净化与签到",
+  "description": "中国移动 App 全方位去广告净化 + 每日多账号自动签到，内置「我的 → 我的服务 → 净化设置」开关与账号管理界面（感谢 ccyykk666、ZenmoFeiShi）",
+  "task": [
+    {
+      "config": "5 8 * * * https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/cmcc_sign.js?v=1.1.0, tag=中国移动签到, enabled=true",
+      "addons": "https://raw.githubusercontent.com/Tag36/Surge/refs/heads/main/qx/cmcc.snippet"
+    }
+  ]
+}

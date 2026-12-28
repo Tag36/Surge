@@ -1,0 +1,4 @@
+# 中国移动广告与埋点域名分流拒接规则（Quantumult X 可选）
+host, cfgc.zztfly.com, reject
+host, cfgc.flysleep.cn, reject
+host, ad.mcloud.139.com, reject
